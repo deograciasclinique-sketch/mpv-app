@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Share2, Download, Image as ImageIcon, Wand2, Trash2 } from "lucide-react";
-import { MODELES, dessinerAffiche, chargerPolices, chargerImage, texteDates, nomFichierAffiche } from "./affiche.js";
+import { MODELES, DESIGNS, paletteDe, dessinerAffiche, chargerPolices, chargerImage, texteDates, nomFichierAffiche } from "./affiche.js";
 import { useRetour, partagerImage, enregistrerImage } from "./natif.js";
 import { paysCourant } from "./pays.js";
 
@@ -81,7 +81,7 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
   useRetour(onClose);
   const toast = showToast || ((m) => alert(m));
   const [a, setA] = useState(() => ({
-    modele: "bleu", type: "Séminaire", titreType: "Séminaire", theme: "", verset: "",
+    design: "classique", couleur: "#2E7D32", modele: "bleu", type: "Séminaire", titreType: "Séminaire", theme: "", verset: "",
     organisateur: "", date: "", dateFin: "", heure: "", lieu: "", orateurs: "", roleOrateur: "Avec",
     contact: "", slogan: SLOGAN_DEFAUT, photo: null,
     ...initial,
@@ -132,7 +132,7 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
     setA((x) => ({
       ...x, type: t,
       titreType: !x.titreType || x.titreType === x.type ? t : x.titreType,
-      modele: MODELE_PAR_TYPE[t] || (MODELE_PAR_TYPE[x.type] ? "bleu" : x.modele),
+      modele: x.modele === "perso" ? "perso" : (MODELE_PAR_TYPE[t] || (MODELE_PAR_TYPE[x.type] ? "bleu" : x.modele)),
     }));
   }
 
@@ -225,7 +225,22 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
           <Share2 size={15} /> Partager vers une autre application
         </button>
 
-        {/* Modèle */}
+        {/* Design */}
+        <Champ label="Design de l'affiche">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))", gap: 8 }}>
+            {Object.entries(DESIGNS).map(([k, nom]) => (
+              <button key={k} onClick={() => setA((x) => ({ ...x, design: k }))} style={{
+                padding: 4, borderRadius: 12, background: "#fff", cursor: "pointer",
+                border: (a.design || "classique") === k ? "2px solid var(--primary)" : "1px solid var(--border)",
+              }}>
+                <MiniDesign design={k} p={paletteDe(a)} />
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--ink)", padding: "4px 0 2px" }}>{nom}</div>
+              </button>
+            ))}
+          </div>
+        </Champ>
+
+        {/* Couleurs */}
         <Champ label="Couleurs de l'affiche">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {Object.entries(MODELES).map(([k, m]) => (
@@ -237,6 +252,17 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
                 {m.nom}
               </button>
             ))}
+            <label style={{
+              display: "flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: "pointer",
+              border: a.modele === "perso" ? "2px solid var(--primary)" : "1px solid var(--border)", background: "#fff", color: "var(--ink)", position: "relative",
+            }}>
+              <span style={{ width: 16, height: 16, borderRadius: 999, background: a.couleur || "#2E7D32", border: "1px solid rgba(0,0,0,.15)" }} />
+              Ma couleur…
+              <input type="color" value={a.couleur || "#2E7D32"}
+                onChange={(e) => { const c = e.target.value; setA((x) => ({ ...x, modele: "perso", couleur: c })); }}
+                onClick={() => setA((x) => ({ ...x, modele: "perso" }))}
+                style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer" }} />
+            </label>
           </div>
         </Champ>
 
@@ -330,4 +356,43 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
       </div>
     </div>
   );
+}
+
+/* Petit aperçu schématique de chaque design, dans la couleur choisie */
+function MiniDesign({ design, p }) {
+  const box = { width: "100%", aspectRatio: "4 / 5", borderRadius: 8, overflow: "hidden", position: "relative", display: "block" };
+  const barre = (top, w, h, c, extra = {}) => <span style={{ position: "absolute", top, left: `${(100 - w) / 2}%`, width: `${w}%`, height: h, background: c, borderRadius: 3, ...extra }} />;
+  if (design === "bandeau") {
+    const corps = "#F4F4F4";
+    return (<span style={{ ...box, background: corps }}>
+      <span style={{ position: "absolute", top: 0, left: 0, right: 0, height: "32%", background: p.fond, borderBottom: `3px solid ${p.accent}` }} />
+      {barre("12%", 40, 5, p.accent)}{barre("42%", 74, 9, p.fond)}{barre("55%", 56, 7, p.fond)}
+      {barre("70%", 50, 4, "#999")}
+      <span style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: "14%", background: p.fond, borderTop: `3px solid ${p.accent}` }} />
+    </span>);
+  }
+  if (design === "moderne") {
+    return (<span style={{ ...box, background: p.fond }}>
+      <span style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: 4, background: p.accent }} />
+      <span style={{ position: "absolute", top: "6%", right: "8%", width: "26%", height: "20%", background: p.accent, borderRadius: 4 }} />
+      {barre("34%", 36, 6, p.accent, { left: "12%" })}{barre("46%", 72, 9, p.texte, { left: "12%" })}{barre("58%", 54, 9, p.texte, { left: "12%" })}
+      {barre("80%", 46, 4, p.texte, { left: "12%", opacity: .6 })}
+      <span style={{ position: "absolute", right: 0, bottom: 0, width: 0, height: 0, borderLeft: "50px solid transparent", borderBottom: `56px solid ${p.accent}`, opacity: .25 }} />
+    </span>);
+  }
+  if (design === "elegant") {
+    const fond = "#FBF8F1";
+    return (<span style={{ ...box, background: fond }}>
+      <span style={{ position: "absolute", inset: 5, border: `2px solid ${p.accent}` }} />
+      <span style={{ position: "absolute", inset: 9, border: `1px solid ${p.accent}` }} />
+      {barre("18%", 30, 4, p.accent)}{barre("36%", 64, 8, p.fond)}{barre("48%", 50, 8, p.fond)}
+      {barre("68%", 40, 2, p.accent)}{barre("76%", 50, 4, p.fond)}
+    </span>);
+  }
+  const uni = design === "uni";
+  return (<span style={{ ...box, background: uni ? p.fond : `linear-gradient(160deg, ${p.fond}, ${p.fond2})` }}>
+    <span style={{ position: "absolute", inset: 5, border: `${uni ? 1 : 2}px solid ${p.accent}`, borderRadius: uni ? 0 : 6 }} />
+    {barre("16%", 36, 7, p.accent, { borderRadius: 9 })}{barre("32%", 70, 9, p.texte)}{barre("44%", 52, 9, p.texte)}
+    <span style={{ position: "absolute", left: "12%", right: "12%", top: "64%", height: "22%", background: p.panneau, borderRadius: uni ? 2 : 5 }} />
+  </span>);
 }

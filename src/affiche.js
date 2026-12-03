@@ -16,7 +16,41 @@ export const MODELES = {
   vert:   { nom: "Vert",        fond: "#14533F", fond2: "#082A20", accent: "#E8C25A", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#0F3D2E" },
   violet: { nom: "Violet",      fond: "#4B3A7A", fond2: "#221845", accent: "#F0C75E", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#33255C" },
   clair:  { nom: "Clair",       fond: "#F7F1E3", fond2: "#E9DDC2", accent: "#9C7A26", texte: "#1E2A4A", panneau: "#1E2A4A", texteP: "#FFFFFF" },
+  noir:   { nom: "Noir & or",   fond: "#141414", fond2: "#000000", accent: "#D4AF37", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#141414" },
+  orange: { nom: "Orange",      fond: "#C2561A", fond2: "#6E2A07", accent: "#FFE08A", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#6E2A07" },
+  ciel:   { nom: "Bleu ciel",   fond: "#1C7DB8", fond2: "#0B3F63", accent: "#FFD45C", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#0B3F63" },
+  rose:   { nom: "Rose",        fond: "#B23A6F", fond2: "#5C1636", accent: "#FFD7A8", texte: "#FFFFFF", panneau: "#FFFFFF", texteP: "#5C1636" },
 };
+
+// Mises en page proposées
+export const DESIGNS = {
+  classique: "Classique",
+  uni: "Couleur unique",
+  bandeau: "Bandeau",
+  moderne: "Moderne",
+  elegant: "Élégant",
+};
+
+/* ---------- couleurs ---------- */
+function rgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function hex(r, g, b) { return "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join(""); }
+export function melange(a, b, t) { const x = rgb(a), y = rgb(b); return hex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t); }
+function lum(h) { const [r, g, b] = rgb(h).map((v) => v / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+// Palette utilisée : un modèle, ou une couleur choisie librement (« perso »).
+export function paletteDe(a) {
+  if (a.modele === "perso" && HEX.test(a.couleur || "")) {
+    const c = a.couleur, sombre = lum(c) < 0.5;
+    return {
+      nom: "Ma couleur", fond: c, fond2: melange(c, "#000000", sombre ? 0.4 : 0.15),
+      accent: sombre ? "#F2C94C" : melange(c, "#000000", 0.6),
+      texte: sombre ? "#FFFFFF" : "#1E2A4A", panneau: sombre ? "#FFFFFF" : "#1E2A4A",
+      texteP: sombre ? melange(c, "#000000", 0.35) : "#FFFFFF",
+    };
+  }
+  return MODELES[a.modele] || MODELES.bleu;
+}
 
 const SERIF = "Fraunces, Georgia, serif";
 const SANS = "Inter, system-ui, sans-serif";
@@ -139,191 +173,344 @@ function icone(ctx, type, cx, cy, coul, fondIcone) {
  *       roleOrateur, contact, slogan }
  * images = { logo: Image|null, photo: Image|null }
  */
+
+/* ---------- l'affiche ---------- */
+/**
+ * a = { design, modele, couleur, type, titreType, theme, verset, organisateur, pays,
+ *       date, dateFin, heure, lieu, orateurs, roleOrateur, contact, slogan }
+ * images = { logo: Image|null, photo: Image|null }
+ */
 export function dessinerAffiche(canvas, a, images = {}) {
-  const W = AFFICHE_L, H = AFFICHE_H;
-  canvas.width = W; canvas.height = H;
+  canvas.width = AFFICHE_L; canvas.height = AFFICHE_H;
   const ctx = canvas.getContext("2d");
-  const M = MODELES[a.modele] || MODELES.bleu;
-  const marge = 70;
-
-  /* fond */
-  const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  g.addColorStop(0, M.fond); g.addColorStop(1, M.fond2);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-  // rayons de lumière derrière le thème
-  ctx.save();
-  ctx.globalAlpha = a.modele === "clair" ? 0.10 : 0.07;
-  ctx.fillStyle = M.accent;
-  const ox = W / 2, oy = 470;
-  for (let i = 0; i < 18; i++) {
-    const ang = (i / 18) * Math.PI * 2;
-    ctx.beginPath(); ctx.moveTo(ox, oy);
-    ctx.arc(ox, oy, 1100, ang, ang + Math.PI / 36);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-  // cercles décoratifs
-  ctx.save();
-  ctx.strokeStyle = M.accent; ctx.globalAlpha = 0.18; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(W + 40, -40, 260, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(-80, H + 60, 300, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
-  // filet doré tout autour
-  ctx.strokeStyle = M.accent; ctx.lineWidth = 4;
-  rondRect(ctx, 24, 24, W - 48, H - 48, 28); ctx.stroke();
-
-  /* en-tête : logo + nom de l'Église + organisateur */
-  const logoT = 118, ly = 58;
-  if (images.logo) {
-    ctx.save();
-    ctx.beginPath(); ctx.arc(marge + logoT / 2, ly + logoT / 2, logoT / 2, 0, Math.PI * 2); ctx.closePath();
-    ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
-    ctx.drawImage(images.logo, marge - 6, ly - 6, logoT + 12, logoT + 12);
-    ctx.restore();
-    ctx.strokeStyle = M.accent; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(marge + logoT / 2, ly + logoT / 2, logoT / 2, 0, Math.PI * 2); ctx.stroke();
-  }
-  const tx = images.logo ? marge + logoT + 26 : marge;
-  const larT = W - tx - marge;
-  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = M.accent;
-  ctx.font = `700 40px ${SANS}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "4px";
-  ctx.fillText("LIFE WORD MISSION", tx, ly + 48, larT);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-  ctx.fillStyle = M.texte;
-  const org = [a.organisateur, a.pays].filter(Boolean).join(" — ");
-  const o = ajuster(ctx, org, (t) => `600 ${t}px ${SANS}`, larT, 80, 32, 22, 1.25, 2);
-  ctx.font = `600 ${o.t}px ${SANS}`;
-  o.lignes.forEach((l, i) => ctx.fillText(l, tx, ly + 92 + i * o.t * 1.2, larT));
-
-  /* étiquette du type de programme */
-  const badge = String(a.titreType || a.type || "Programme").toUpperCase();
-  ctx.font = `700 34px ${SANS}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
-  const bw = Math.min(W - 2 * marge, ctx.measureText(badge).width + 80);
-  const by = 236;
-  ctx.fillStyle = M.accent;
-  rondRect(ctx, (W - bw) / 2, by, bw, 66, 33); ctx.fill();
-  ctx.fillStyle = M.fond2; ctx.textAlign = "center";
-  ctx.fillText(badge, W / 2, by + 45, bw - 40);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-
-  /* thème */
-  const avecPhoto = !!images.photo;
-  const themeTxt = a.theme ? `« ${a.theme.trim()} »` : "";
-  const zoneTheme = avecPhoto ? { y: 330, h: 230, max: 3 } : { y: 330, h: 300, max: 4 };
-  ctx.fillStyle = M.texte; ctx.textAlign = "center";
-  const th = ajuster(ctx, themeTxt, (t) => `700 ${t}px ${SERIF}`, W - 2 * marge - 20, zoneTheme.h, 92, 44, 1.12, zoneTheme.max);
-  ctx.font = `700 ${th.t}px ${SERIF}`;
-  const hTheme = th.lignes.length * th.t * 1.12;
-  let y = zoneTheme.y + (zoneTheme.h - hTheme) / 2 + th.t * 0.9;
-  th.lignes.forEach((l) => { ctx.fillText(l, W / 2, y); y += th.t * 1.12; });
-
-  /* verset */
-  let yApres = zoneTheme.y + zoneTheme.h + 10;
-  if (a.verset && a.verset.trim()) {
-    ctx.fillStyle = M.accent;
-    const v = ajuster(ctx, a.verset.trim(), (t) => `italic 600 ${t}px ${SERIF}`, W - 2 * marge - 60, 80, 32, 24, 1.2, 2);
-    ctx.font = `italic 600 ${v.t}px ${SERIF}`;
-    v.lignes.forEach((l, i) => ctx.fillText(l, W / 2, yApres + v.t + i * v.t * 1.2));
-    yApres += v.lignes.length * v.t * 1.2 + 16;
-  }
-
-  /* orateurs */
-  const orateurs = String(a.orateurs || "").split(/\n|,|;/).map((s) => s.trim()).filter(Boolean);
-  const role = (a.roleOrateur || "").trim() || (orateurs.length > 1 ? "Avec" : "Avec");
-  const lignes = [
+  const M = paletteDe(a);
+  const D = { ctx, a, M, images, W: AFFICHE_L, H: AFFICHE_H, m: 70 };
+  D.infos = [
     ["date", texteDates(a.date, a.dateFin)],
     ["heure", (a.heure || "").trim()],
     ["lieu", (a.lieu || "").trim()],
   ].filter(([, t]) => t);
-  const ph = 64 + lignes.length * 78;
-  const py = lignes.length ? Math.min(900, H - 170 - ph) : H - 190;
-  if (avecPhoto) {
-    const r = Math.min(140, Math.max(90, (py - 24 - yApres) / 2)), cx = marge + r + 10, cy = Math.min(Math.max(yApres + r + 10, 745), py - 24 - r);
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
-    const im = images.photo, s = Math.max((2 * r) / im.width, (2 * r) / im.height);
-    ctx.drawImage(im, cx - (im.width * s) / 2, cy - (im.height * s) / 2, im.width * s, im.height * s);
-    ctx.restore();
-    ctx.strokeStyle = M.accent; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-    const x0 = cx + r + 40, lw = W - marge - x0;
-    ctx.textAlign = "left";
-    ctx.fillStyle = M.texte; ctx.font = `600 28px ${SANS}`;
-    ctx.fillText(role, x0, cy - 60, lw);
-    let yy = cy - 12;
-    orateurs.slice(0, 4).forEach((n, i) => {
-      const tl = i === 0 ? 44 : 32;
-      const f = ajuster(ctx, n, (t) => `700 ${t}px ${SERIF}`, lw, tl * 1.2, tl, 22, 1.1, 1);
-      ctx.font = `700 ${f.t}px ${SERIF}`; ctx.fillStyle = i === 0 ? M.accent : M.texte;
-      ctx.fillText(f.lignes[0] || "", x0, yy, lw);
-      yy += f.t * 1.25;
-    });
-  } else if (orateurs.length) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = M.texte; ctx.font = `600 28px ${SANS}`;
-    const yo = Math.max(yApres + 30, 690);
-    ctx.fillText(role, W / 2, yo);
-    ctx.fillStyle = M.accent;
-    // les noms ne sont jamais coupés : on les regroupe par ligne, séparés par « • »
-    const larg = W - 2 * marge;
-    let f = null;
-    for (let t = 46; t >= 24; t -= 2) {
-      ctx.font = `700 ${t}px ${SERIF}`;
-      const lignes = []; let l = "";
-      for (const n of orateurs) {
-        const essai = l ? l + "  •  " + n : n;
-        if (!l || ctx.measureText(essai).width <= larg) l = essai; else { lignes.push(l); l = n; }
+  D.orateurs = String(a.orateurs || "").split(/\n|,|;/).map((s) => s.trim()).filter(Boolean);
+  D.role = (a.roleOrateur || "").trim() || "Avec";
+  const f = { classique, uni: classique, bandeau, moderne, elegant }[a.design] || classique;
+  ctx.textBaseline = "alphabetic";
+  f(D);
+  return canvas;
+}
+
+/* ---------- briques communes ---------- */
+function espacement(ctx, px) { if ("letterSpacing" in ctx) ctx.letterSpacing = px + "px"; }
+
+function logo(D, cx, cy, r, anneau) {
+  const { ctx, images } = D;
+  if (!images.logo) return false;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath();
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.clip();
+  ctx.drawImage(images.logo, cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 12);
+  ctx.restore();
+  if (anneau) { ctx.strokeStyle = anneau; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+  return true;
+}
+
+function photo(D, cx, cy, r, anneau) {
+  const { ctx } = D, im = D.images.photo;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+  const s = Math.max((2 * r) / im.width, (2 * r) / im.height);
+  ctx.drawImage(im, cx - (im.width * s) / 2, cy - (im.height * s) / 2, im.width * s, im.height * s);
+  ctx.restore();
+  ctx.strokeStyle = anneau; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+}
+
+// Écrit un texte ajusté dans une boîte ; renvoie la hauteur utilisée. valign : "haut" | "milieu"
+function bloc(D, texte, police, x, y, w, h, tMax, tMin, inter, maxL, align, coul, valign = "haut") {
+  const { ctx } = D;
+  if (!texte) return 0;
+  const r = ajuster(ctx, texte, police, w, h, tMax, tMin, inter, maxL);
+  ctx.font = police(r.t); ctx.fillStyle = coul; ctx.textAlign = align;
+  const ht = r.lignes.length * r.t * inter;
+  const ax = align === "center" ? x + w / 2 : align === "right" ? x + w : x;
+  let yy = y + (valign === "milieu" ? (h - ht) / 2 : 0) + r.t * 0.88;
+  r.lignes.forEach((l) => { ctx.fillText(l, ax, yy, w); yy += r.t * inter; });
+  return ht;
+}
+
+function etiquette(D, texte, cx, y, fond, coul, align = "center", x0) {
+  const { ctx } = D;
+  const t = String(texte || "Programme").toUpperCase();
+  ctx.font = `700 34px ${SANS}`; espacement(ctx, 3);
+  const bw = Math.min(D.W - 2 * D.m, ctx.measureText(t).width + 80);
+  const bx = align === "center" ? cx - bw / 2 : x0;
+  ctx.fillStyle = fond; rondRect(ctx, bx, y, bw, 66, 33); ctx.fill();
+  ctx.fillStyle = coul; ctx.textAlign = "center";
+  ctx.fillText(t, bx + bw / 2, y + 45, bw - 40);
+  espacement(ctx, 0);
+  return bw;
+}
+
+// Noms des orateurs : jamais coupés ; renvoie la hauteur utilisée.
+function noms(D, x, y, w, hMax, align, coulRole, coulNoms, unParLigne) {
+  const { ctx } = D, liste = D.orateurs;
+  if (!liste.length) return 0;
+  ctx.textAlign = align;
+  const ax = align === "center" ? x + w / 2 : x;
+  ctx.font = `600 28px ${SANS}`; ctx.fillStyle = coulRole;
+  ctx.fillText(D.role, ax, y + 26);
+  let best = null;
+  for (let t = 46; t >= 24; t -= 2) {
+    ctx.font = `700 ${t}px ${SERIF}`;
+    let lignes = [];
+    if (unParLigne) lignes = liste.slice(0, 4);
+    else {
+      let l = "";
+      for (const n of liste) {
+        const e = l ? l + "  •  " + n : n;
+        if (!l || ctx.measureText(e).width <= w) l = e; else { lignes.push(l); l = n; }
       }
       if (l) lignes.push(l);
-      const ok = lignes.length <= 3 && lignes.every((x) => ctx.measureText(x).width <= larg)
-        && 14 + lignes.length * t * 1.2 <= py - 18 - yo;
-      f = { t, lignes };
-      if (ok) break;
     }
-    ctx.font = `700 ${f.t}px ${SERIF}`;
-    f.lignes.slice(0, 3).forEach((l, i) => ctx.fillText(l, W / 2, yo + 14 + f.t + i * f.t * 1.2, larg));
+    best = { t, lignes };
+    if (lignes.length <= 4 && lignes.every((x) => ctx.measureText(x).width <= w) && 40 + lignes.length * t * 1.2 <= hMax) break;
+  }
+  ctx.font = `700 ${best.t}px ${SERIF}`; ctx.fillStyle = coulNoms;
+  best.lignes.forEach((l, i) => ctx.fillText(l, ax, y + 40 + best.t * 0.9 + i * best.t * 1.2, w));
+  return 40 + best.lignes.length * best.t * 1.2;
+}
+
+// Lignes date / heure / lieu avec icônes ; renvoie la hauteur.
+function lignesInfos(D, x, y, w, coulTexte, coulIcone, glyphe, pas = 78) {
+  const { ctx } = D;
+  D.infos.forEach(([type, t], i) => {
+    const cy = y + 39 + i * pas;
+    icone(ctx, type, x + 30, cy, coulIcone, glyphe);
+    const x0 = x + 82, lw = w - 82;
+    const poids = type === "date" ? 700 : 600;
+    const r = ajuster(ctx, t, (tt) => `${poids} ${tt}px ${SANS}`, lw, pas - 8, 38, 22, 1.15, 2);
+    ctx.font = `${poids} ${r.t}px ${SANS}`; ctx.fillStyle = coulTexte; ctx.textAlign = "left";
+    const hh = r.lignes.length * r.t * 1.15;
+    r.lignes.forEach((l, j) => ctx.fillText(l, x0, cy - hh / 2 + r.t * 0.85 + j * r.t * 1.15, lw));
+  });
+  return D.infos.length * pas;
+}
+
+function pied(D, yS, yC, coulS, coulC, align = "center", x) {
+  const { a, W, m } = D;
+  const w = W - 2 * m, x0 = x == null ? m : x;
+  if ((a.slogan || "").trim()) bloc(D, a.slogan.trim(), (t) => `700 ${t}px ${SERIF}`, x0, yS - 46, w - (x0 - m), 60, 46, 26, 1.1, 1, align, coulS);
+  if ((a.contact || "").trim()) bloc(D, "Infos : " + a.contact.trim(), (t) => `600 ${t}px ${SANS}`, x0, yC - 30, w - (x0 - m), 40, 28, 18, 1.1, 1, align, coulC);
+}
+
+const themeTexte = (a) => (a.theme ? `« ${a.theme.trim()} »` : "");
+const organisateur = (a) => [a.organisateur, a.pays].filter(Boolean).join(" — ");
+
+/* ---------- 1. Classique (rayons) et 2. Couleur unique (fond plat) ---------- */
+function classique(D) {
+  const { ctx, a, M, W, H, m } = D;
+  const decor = a.design !== "uni";
+  if (decor) {
+    const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    g.addColorStop(0, M.fond); g.addColorStop(1, M.fond2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.globalAlpha = lum(M.fond) > 0.6 ? 0.10 : 0.07; ctx.fillStyle = M.accent;
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(W / 2, 470); ctx.arc(W / 2, 470, 1100, ang, ang + Math.PI / 36); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.save(); ctx.strokeStyle = M.accent; ctx.globalAlpha = 0.18; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(W + 40, -40, 260, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-80, H + 60, 300, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = M.accent; ctx.lineWidth = 4; rondRect(ctx, 24, 24, W - 48, H - 48, 28); ctx.stroke();
+  } else {
+    ctx.fillStyle = M.fond; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = M.accent; ctx.lineWidth = 2; ctx.strokeRect(30, 30, W - 60, H - 60);
   }
 
-  /* panneau des informations pratiques */
-  if (lignes.length) {
+  // en-tête
+  const lt = 118, ly = 58;
+  const aLogo = logo(D, m + lt / 2, ly + lt / 2, lt / 2, M.accent);
+  const tx = aLogo ? m + lt + 26 : m, lw = W - tx - m;
+  ctx.textAlign = "left"; ctx.fillStyle = M.accent; ctx.font = `700 40px ${SANS}`; espacement(ctx, 4);
+  ctx.fillText("LIFE WORD MISSION", tx, ly + 48, lw); espacement(ctx, 0);
+  bloc(D, organisateur(a), (t) => `600 ${t}px ${SANS}`, tx, ly + 66, lw, 70, 32, 22, 1.2, 2, "left", M.texte);
+
+  etiquette(D, a.titreType || a.type, W / 2, 236, M.accent, M.fond2);
+
+  const avecPhoto = !!D.images.photo;
+  const zt = avecPhoto ? { y: 330, h: 230, max: 3 } : { y: 330, h: 300, max: 4 };
+  bloc(D, themeTexte(a), (t) => `700 ${t}px ${SERIF}`, m + 10, zt.y, W - 2 * m - 20, zt.h, 92, 44, 1.12, zt.max, "center", M.texte, "milieu");
+  let y = zt.y + zt.h + 10;
+  if ((a.verset || "").trim()) y += 16 + bloc(D, a.verset.trim(), (t) => `italic 600 ${t}px ${SERIF}`, m + 30, y, W - 2 * m - 60, 80, 32, 24, 1.2, 2, "center", M.accent);
+
+  const ph = 64 + D.infos.length * 78;
+  const py = D.infos.length ? Math.min(900, H - 170 - ph) : H - 190;
+  if (avecPhoto) {
+    const r = Math.min(140, Math.max(90, (py - 24 - y) / 2));
+    const cx = m + r + 10, cy = Math.min(Math.max(y + r + 10, 745), py - 24 - r);
+    photo(D, cx, cy, r, M.accent);
+    noms(D, cx + r + 40, cy - 80, W - m - (cx + r + 40), 2 * r, "left", M.texte, M.accent, true);
+  } else {
+    const yo = Math.max(y + 20, 680);
+    noms(D, m, yo, W - 2 * m, py - 18 - yo, "center", M.texte, M.accent, false);
+  }
+
+  if (D.infos.length) {
     ctx.fillStyle = M.panneau;
-    ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
-    rondRect(ctx, marge - 10, py, W - 2 * marge + 20, ph, 26); ctx.fill();
+    if (decor) { ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8; }
+    rondRect(ctx, m - 10, py, W - 2 * m + 20, ph, decor ? 26 : 14); ctx.fill();
     ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-    ctx.textAlign = "left";
-    lignes.forEach(([type, t], i) => {
-      const cy = py + 32 + 39 + i * 78;
-      icone(ctx, type, marge + 44, cy, M.accent, M.panneau);
-      const x0 = marge + 96, lw = W - marge - 30 - x0;
-      ctx.fillStyle = M.texteP;
-      const f = ajuster(ctx, t, (tt) => `${type === "date" ? 700 : 600} ${tt}px ${SANS}`, lw, 70, 38, 22, 1.15, 2);
-      ctx.font = `${type === "date" ? 700 : 600} ${f.t}px ${SANS}`;
-      const hh = f.lignes.length * f.t * 1.15;
-      f.lignes.forEach((l, j) => ctx.fillText(l, x0, cy - hh / 2 + f.t * 0.85 + j * f.t * 1.15));
-    });
+    lignesInfos(D, m + 14, py + 32, W - 2 * m - 40, M.texteP, M.accent, M.panneau);
   }
+  pied(D, H - 100, H - 52, M.accent, M.texte);
+}
 
-  /* pied : slogan + contact */
-  ctx.textAlign = "center";
-  const slogan = (a.slogan || "").trim();
-  if (slogan) {
-    ctx.fillStyle = M.accent;
-    const f = ajuster(ctx, slogan, (t) => `700 ${t}px ${SERIF}`, W - 2 * marge, 60, 46, 26, 1.1, 1);
-    ctx.font = `700 ${f.t}px ${SERIF}`;
-    ctx.fillText(f.lignes[0] || "", W / 2, H - 100);
+/* ---------- 3. Bandeau : en-tête et pied de couleur, corps clair ---------- */
+function bandeau(D) {
+  const { ctx, a, M, W, H, m } = D;
+  const clair = lum(M.fond) > 0.6;
+  const corps = clair ? "#FFFFFF" : melange(M.fond, "#FFFFFF", 0.93);
+  const encre = clair ? "#1E2A4A" : melange(M.fond, "#000000", 0.25);
+  const accentF = lum(M.accent) > 0.6 ? melange(M.accent, "#000000", 0.35) : M.accent;
+  ctx.fillStyle = corps; ctx.fillRect(0, 0, W, H);
+
+  const hb = 430;
+  ctx.fillStyle = M.fond; ctx.fillRect(0, 0, W, hb);
+  ctx.fillStyle = M.accent; ctx.fillRect(0, hb, W, 12);
+  // motif discret dans le bandeau
+  ctx.save(); ctx.globalAlpha = 0.08; ctx.strokeStyle = M.texte; ctx.lineWidth = 2;
+  for (let i = -H; i < W; i += 46) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + hb, hb); ctx.stroke(); }
+  ctx.restore();
+
+  logo(D, W / 2, 105, 62, M.accent);
+  ctx.textAlign = "center"; ctx.fillStyle = M.accent; ctx.font = `700 38px ${SANS}`; espacement(ctx, 6);
+  ctx.fillText("LIFE WORD MISSION", W / 2, 222, W - 2 * m); espacement(ctx, 0);
+  bloc(D, organisateur(a), (t) => `600 ${t}px ${SANS}`, m, 236, W - 2 * m, 44, 32, 22, 1.2, 1, "center", M.texte);
+  const avecPhoto = !!D.images.photo;
+  etiquette(D, a.titreType || a.type, W / 2, avecPhoto ? 290 : 310, M.accent, clair ? "#FFFFFF" : M.fond2);
+
+  let y = hb + 40;
+  if (avecPhoto) { photo(D, W / 2, hb + 40, 78, M.accent); y = hb + 130; }
+  const hT = D.images.photo ? 210 : 260;
+  bloc(D, themeTexte(a), (t) => `700 ${t}px ${SERIF}`, m, y, W - 2 * m, hT, 84, 42, 1.12, 4, "center", encre, "milieu");
+  y += hT + 8;
+  if ((a.verset || "").trim()) y += 10 + bloc(D, a.verset.trim(), (t) => `italic 600 ${t}px ${SERIF}`, m, y, W - 2 * m, 70, 30, 22, 1.2, 2, "center", accentF);
+
+  const hp = 190, yInfos = H - hp - 40 - D.infos.length * 72;
+  const hN = yInfos - 20 - y;
+  if (hN > 60) noms(D, m, y + 4, W - 2 * m, hN, "center", melange(encre, corps, 0.35), accentF, false);
+  // séparateur
+  ctx.strokeStyle = M.accent; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(W / 2 - 80, yInfos - 8); ctx.lineTo(W / 2 + 80, yInfos - 8); ctx.stroke();
+  lignesInfos(D, m + 60, yInfos, W - 2 * m - 120, encre, M.fond, "#FFFFFF", 72);
+
+  ctx.fillStyle = M.fond; ctx.fillRect(0, H - hp, W, hp);
+  ctx.fillStyle = M.accent; ctx.fillRect(0, H - hp - 12, W, 12);
+  pied(D, H - 98, H - 46, M.accent, M.texte);
+}
+
+/* ---------- 4. Moderne : aligné à gauche, grand bloc date, fond plat ---------- */
+function moderne(D) {
+  const { ctx, a, M, W, H, m } = D;
+  ctx.fillStyle = M.fond; ctx.fillRect(0, 0, W, H);
+  // grand triangle décoratif + bande verticale
+  ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = M.accent;
+  ctx.beginPath(); ctx.moveTo(W, H * 0.45); ctx.lineTo(W, H); ctx.lineTo(W * 0.35, H); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = M.accent; ctx.fillRect(0, 0, 26, H);
+
+  const x = m + 10;
+  // bloc date (coin haut droit)
+  const dd = d(a.date);
+  let bx = W - m;
+  if (dd && !isNaN(dd)) {
+    const df = d(a.dateFin);
+    const jour = df && !isNaN(df) && df > dd && df.getMonth() === dd.getMonth() ? `${dd.getDate()}-${df.getDate()}` : String(dd.getDate());
+    const bw = 230, bh = 240; bx = W - m - bw;
+    ctx.fillStyle = M.accent; rondRect(ctx, bx, 60, bw, bh, 22); ctx.fill();
+    ctx.fillStyle = M.fond2; ctx.textAlign = "center";
+    let tj = 120; ctx.font = `700 ${tj}px ${SERIF}`;
+    while (tj > 50 && ctx.measureText(jour).width > bw - 30) { tj -= 4; ctx.font = `700 ${tj}px ${SERIF}`; }
+    ctx.fillText(jour, bx + bw / 2, 60 + 100 + tj * 0.35);
+    const MC = ["JANV.", "FÉVR.", "MARS", "AVRIL", "MAI", "JUIN", "JUIL.", "AOÛT", "SEPT.", "OCT.", "NOV.", "DÉC."];
+    ctx.font = `700 34px ${SANS}`; espacement(ctx, 3);
+    ctx.fillText(MC[dd.getMonth()] + " " + dd.getFullYear(), bx + bw / 2, 60 + 205, bw - 20);
+    espacement(ctx, 0);
   }
-  const contact = (a.contact || "").trim();
-  if (contact) {
-    ctx.fillStyle = M.texte;
-    const f = ajuster(ctx, "Infos : " + contact, (t) => `600 ${t}px ${SANS}`, W - 2 * marge, 40, 28, 18, 1.1, 1);
-    ctx.font = `600 ${f.t}px ${SANS}`;
-    ctx.fillText(f.lignes[0] || "", W / 2, H - 52);
+  // en-tête à gauche
+  const aLogo = logo(D, x + 48, 108, 48, M.accent);
+  const tx = aLogo ? x + 120 : x, lw = bx - 30 - tx;
+  ctx.textAlign = "left"; ctx.fillStyle = M.accent; ctx.font = `700 30px ${SANS}`; espacement(ctx, 3);
+  ctx.fillText("LIFE WORD MISSION", tx, 98, lw); espacement(ctx, 0);
+  bloc(D, organisateur(a), (t) => `600 ${t}px ${SANS}`, tx, 110, lw, 70, 28, 20, 1.2, 2, "left", M.texte);
+
+  etiquette(D, a.titreType || a.type, 0, 330, M.accent, M.fond2, "left", x);
+  let y = 420;
+  y += bloc(D, themeTexte(a), (t) => `700 ${t}px ${SERIF}`, x, y, W - x - m, 330, 96, 46, 1.08, 4, "left", M.texte);
+  ctx.fillStyle = M.accent; ctx.fillRect(x, y + 24, 140, 8);
+  y += 50;
+  if ((a.verset || "").trim()) y += 12 + bloc(D, a.verset.trim(), (t) => `italic 600 ${t}px ${SERIF}`, x, y, W - x - m, 70, 32, 22, 1.2, 2, "left", M.accent);
+
+  const yInfos = H - 190 - D.infos.length * 74;
+  if (D.images.photo) {
+    const r = Math.max(80, Math.min(130, (yInfos - 40 - y) / 2)), cx = W - m - r, cy = y + 10 + r;
+    photo(D, cx, cy, r, M.accent);
+    const yn = Math.max(y + 10, cy - 70);
+    noms(D, x, yn, cx - r - 30 - x, yInfos - 20 - yn, "left", M.texte, M.accent, true);
+  } else {
+    noms(D, x, y + 10, W - x - m, yInfos - 30 - y, "left", M.texte, M.accent, true);
   }
-  return canvas;
+  lignesInfos(D, x - 8, yInfos, W - x - m, M.texte, M.accent, M.fond, 74);
+  ctx.fillStyle = M.accent; ctx.fillRect(x, H - 160, W - x - m, 3);
+  pied(D, H - 92, H - 44, M.accent, M.texte, "left", x);
+}
+
+/* ---------- 5. Élégant : fond clair, double cadre, tout centré ---------- */
+function elegant(D) {
+  const { ctx, a, M, W, H, m } = D;
+  const clair = lum(M.fond) > 0.6;
+  const fond = clair ? M.fond : melange(M.fond, "#FFFFFF", 0.92);
+  const encre = clair ? "#1E2A4A" : melange(M.fond, "#000000", 0.2);
+  const or = lum(M.accent) > 0.55 ? melange(M.accent, "#000000", 0.35) : M.accent;
+  ctx.fillStyle = fond; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = or; ctx.lineWidth = 4; ctx.strokeRect(34, 34, W - 68, H - 68);
+  ctx.lineWidth = 1.5; ctx.strokeRect(50, 50, W - 100, H - 100);
+  const losange = (x, y, s) => { ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); };
+  ctx.fillStyle = or;
+  [[34, 34], [W - 34, 34], [34, H - 34], [W - 34, H - 34]].forEach(([x, y]) => losange(x, y, 14));
+  const filet = (y) => {
+    ctx.strokeStyle = or; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(W / 2 - 170, y); ctx.lineTo(W / 2 - 20, y); ctx.moveTo(W / 2 + 20, y); ctx.lineTo(W / 2 + 170, y); ctx.stroke();
+    ctx.fillStyle = or; losange(W / 2, y, 9);
+  };
+
+  logo(D, W / 2, 140, 62, or);
+  ctx.textAlign = "center"; ctx.fillStyle = or; ctx.font = `700 30px ${SANS}`; espacement(ctx, 8);
+  ctx.fillText("LIFE WORD MISSION", W / 2, 252, W - 2 * m); espacement(ctx, 0);
+  bloc(D, organisateur(a), (t) => `600 ${t}px ${SANS}`, m, 266, W - 2 * m, 40, 28, 20, 1.2, 1, "center", encre);
+  filet(330);
+  bloc(D, `— ${a.titreType || a.type || "Programme"} —`, (t) => `italic 600 ${t}px ${SERIF}`, m, 352, W - 2 * m, 56, 44, 26, 1.1, 1, "center", or);
+
+  let y = 420;
+  const hT = D.images.photo ? 200 : 260;
+  bloc(D, themeTexte(a), (t) => `700 ${t}px ${SERIF}`, m + 10, y, W - 2 * m - 20, hT, 86, 42, 1.12, 4, "center", encre, "milieu");
+  y += hT + 6;
+  if ((a.verset || "").trim()) y += 10 + bloc(D, a.verset.trim(), (t) => `italic 600 ${t}px ${SERIF}`, m, y, W - 2 * m, 70, 30, 22, 1.2, 2, "center", or);
+
+  const yInfos = H - 200 - D.infos.length * 62;
+  if (D.images.photo) {
+    const r = 95; photo(D, W / 2, y + r + 10, r, or); y += 2 * r + 30;
+  }
+  const hN = yInfos - 40 - y;
+  if (hN > 60) noms(D, m, y, W - 2 * m, hN, "center", melange(encre, fond, 0.35), encre, false);
+  filet(yInfos - 22);
+  D.infos.forEach(([type, t], i) => {
+    const poids = type === "date" ? 700 : 600;
+    bloc(D, t, (tt) => `${poids} ${tt}px ${type === "date" ? SERIF : SANS}`, m, yInfos + i * 62, W - 2 * m, 56, type === "date" ? 42 : 34, 22, 1.1, 1, "center", type === "lieu" ? or : encre);
+  });
+  pied(D, H - 104, H - 62, or, encre);
 }
 
 /* Nom de fichier propre : « Affiche - Seminaire - 2026-12-12.png » */
