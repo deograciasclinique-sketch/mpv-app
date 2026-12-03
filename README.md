@@ -43,6 +43,13 @@ Application de l'Église pour **tous les pays d'Afrique et de la diaspora** (Rea
   envoi de l'APK par WhatsApp même sans internet (Menu → carte Application).
 - Le site web (Vercel) continue de fonctionner comme avant.
 
+## Affiches des programmes
+- **Programme → Affiche** : « Créer une nouvelle affiche » ou partir d'un programme à venir (assemblées et coordination). Chaque formulaire de programme a aussi le bouton **« Créer l'affiche de ce programme »**.
+- On saisit : organisateur (assemblée, coordination nationale ou autre), type et titre de l'étiquette, thème, verset, dates, heure, lieu, orateurs (le premier est mis en avant), photo de l'orateur (facultative), contact et phrase de bas de page. 5 jeux de couleurs (Bleu & or, Rouge, Vert, Violet, Clair).
+- L'affiche (1080 × 1350, logo de l'Église) est dessinée sur le téléphone, sans internet (`src/affiche.js`, écran `src/AfficheStudio.jsx`).
+- **WhatsApp** envoie l'image avec un message qui reprend les informations ; **Enregistrer** la met dans la galerie (Images › Life Word Mission) ; sur le site web, l'image est téléchargée.
+- Dans l'APK, le partage et l'enregistrement passent par `AppShare.shareImage` / `AppShare.saveImage` : il faut la nouvelle version de l'application.
+
 ## Onglets principaux
 - Accueil, **Église**, Séminaires, Programme, Bible, Répertoire, Coordination, Messages, Direction
 

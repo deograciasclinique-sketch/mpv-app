@@ -17,6 +17,7 @@ import { newVisioLink, canEmbedVisio, VISIO_SERVER } from "./visio.js";
 import { chargerCodes, peutOuvrir, paysProtege, estAfrique, essayerCode, definirCodePays, retirerCodePays, definirCodeAfrique, oublierAfrique, retenirPaysPrecedent, paysPrecedent,
   listeZones, zoneDuPays, estPF, creerZone, entrerCodeZone, quitterZone, codeZoneJuste, ajouterPaysZone, retirerPaysZone, modifierZone, changerCodeZone, supprimerZone } from "./acces.js";
 import { RejoindreVisio, BadgeReunion, RappelsVisio } from "./VisioRoom.jsx";
+import AfficheStudio, { afficheDepuisProgramme } from "./AfficheStudio.jsx";
 import {
   NIVEAUX, ROLES, roleById, DEPARTEMENTS_ALWM, DEPARTEMENTS_NOMS, normDept, POSTES_CD, POSTES_AUTRES, normPoste,
   FONCTIONS_ORGANISATION, RENCONTRES, FORMATIONS, CIRCUIT_RAPPORTS,
@@ -1852,6 +1853,19 @@ function PrimaryButton({ children, onClick, icon: Icon, full }) {
   );
 }
 
+/* Bouton « Créer l'affiche » (formulaires de programme) */
+function BoutonAffiche({ onClick }) {
+  return (
+    <button onClick={onClick} style={{
+      width: "100%", marginTop: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+      background: "#fff", color: "var(--primary)", border: "1.5px solid var(--accent)", borderRadius: 10,
+      padding: "11px 18px", fontSize: 14, fontWeight: 700
+    }}>
+      <ImageIcon size={16} /> Créer l'affiche de ce programme
+    </button>
+  );
+}
+
 /* Sélecteur d'assemblée groupé par région */
 function AssembleeSelect({ regions, value, onChange, style }) {
   return (
@@ -2725,6 +2739,53 @@ function ProgrammeMensuelUniqueCoord({ coordSeminars, setCoordSeminars, pastors,
   );
 }
 
+/* Onglet Programme → Affiche : créer une affiche neuve ou à partir d'un programme */
+function AfficheAccueil({ programmes, pastors, onOuvrir }) {
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const prochains = programmes
+    .filter(p => p.s && p.s.theme && (p.s.dateFin || p.s.date || "") >= aujourdhui)
+    .sort((a, b) => (a.s.date || "").localeCompare(b.s.date || ""))
+    .slice(0, 20);
+  return (
+    <div>
+      <div style={{ background: "var(--primary)", color: "#fff", borderRadius: 14, padding: 16, marginBottom: 14 }}>
+        <div style={{ fontFamily: "var(--font-display)", fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Affiche d'un programme</div>
+        <div style={{ fontSize: 12.5, lineHeight: 1.5, opacity: .9, marginBottom: 12 }}>
+          Chaque assemblée ou la coordination remplit les informations (thème, date, heure, lieu, orateurs…) et obtient une affiche aux couleurs de l'Église, à envoyer sur WhatsApp, enregistrer ou imprimer.
+        </div>
+        <button onClick={() => onOuvrir({})} style={{
+          width: "100%", background: "var(--accent)", color: "#1E2A4A", borderRadius: 10, padding: "12px",
+          fontSize: 14, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", gap: 7
+        }}>
+          <ImageIcon size={17} /> Créer une nouvelle affiche
+        </button>
+      </div>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", margin: "4px 2 8px" }}>Ou à partir d'un programme à venir</div>
+      {prochains.length === 0 ? (
+        <EmptyState icon={CalendarDays} text="Aucun programme à venir. Créez une affiche neuve avec le bouton ci-dessus." />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {prochains.map(p => (
+            <button key={p.niveau + p.s.id} onClick={() => onOuvrir(afficheDepuisProgramme(p.s, pastors, p.niveau))} style={{
+              display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "#fff",
+              border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px"
+            }}>
+              <div style={{ width: 6, alignSelf: "stretch", borderRadius: 3, background: TYPE_TONES[p.s.type] || "var(--primary)" }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--ink-soft)" }}>
+                  {p.s.type} · {p.niveau === "coordination" ? "Coordination nationale" : (p.s.assemblee || "Assemblée")} · {formatDateLong(p.s.date)}
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.s.theme}</div>
+              </div>
+              <ImageIcon size={18} color="var(--accent-dark)" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProgrammeTab({ seminars, setSeminars, coordSeminars, setCoordSeminars, pastors, regions, leadership, coordUnlocked, onUnlockCoord, onLockCoord, weeklyPrograms, setWeeklyPrograms, showToast }) {
   const [niveau, setNiveau] = useState("assemblee"); // "assemblee" | "coordination" | "notes"
   const [vueAssemblee, setVueAssemblee] = useState("mensuel"); // "liste" | "mensuel"
@@ -2732,6 +2793,11 @@ function ProgrammeTab({ seminars, setSeminars, coordSeminars, setCoordSeminars, 
   const [filterType, setFilterType] = useState("");
   const [filterAssemblee, setFilterAssemblee] = useState("");
   const [editing, setEditing] = useState(null);
+  const [affiche, setAffiche] = useState(null); // null | {} (champs pré-remplis)
+  const programmesPourAffiche = [
+    ...seminars.map(s => ({ s, niveau: "assemblee" })),
+    ...coordSeminars.map(s => ({ s, niveau: "coordination" })),
+  ];
 
   const programmesAssemblee = seminars.filter(s => AUTRES_TYPES.includes(s.type));
   const programmesCoord = coordSeminars.filter(s => AUTRES_TYPES.includes(s.type));
@@ -2795,7 +2861,15 @@ function ProgrammeTab({ seminars, setSeminars, coordSeminars, setCoordSeminars, 
         <button onClick={() => setNiveau("assemblee")} style={segButtonStyle(niveau === "assemblee")}>Assemblées</button>
         <button onClick={() => setNiveau("coordination")} style={segButtonStyle(niveau === "coordination")}>Coordination</button>
         <button onClick={() => setNiveau("notes")} style={segButtonStyle(niveau === "notes")}>Notes libres</button>
+        <button onClick={() => setNiveau("affiche")} style={segButtonStyle(niveau === "affiche")}>Affiche</button>
       </div>
+
+      {niveau === "affiche" && (
+        <AfficheAccueil programmes={programmesPourAffiche} pastors={pastors} onOuvrir={setAffiche} />
+      )}
+      {affiche && (
+        <AfficheStudio initial={affiche} programmes={programmesPourAffiche} pastors={pastors} regions={regions} onClose={() => setAffiche(null)} showToast={showToast} />
+      )}
 
       {niveau === "assemblee" && (
         <>
@@ -3130,6 +3204,8 @@ function SeminarForm({ seminar, pastors, regions, onSave, onDelete, onClose }) {
   }
 
   const filteredPastors = pastors.filter(p => p.nom.toLowerCase().includes(search.toLowerCase()));
+  const [affiche, setAffiche] = useState(false);
+  const brouillonAffiche = () => afficheDepuisProgramme({ type, groupe, theme, date, dateFin, heure, assemblee, lieu, predicateurs, formateurs, predicateurJour, personneRessourceNom, personneRessourceContact }, pastors, "assemblee");
 
   function handleSubmit() {
     if (!theme.trim() || !date) { alert("Merci de renseigner au moins le thème/sujet et la date de début."); return; }
@@ -3282,6 +3358,8 @@ function SeminarForm({ seminar, pastors, regions, onSave, onDelete, onClose }) {
       <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
         <PrimaryButton onClick={handleSubmit} icon={Check} full>Enregistrer</PrimaryButton>
       </div>
+      <BoutonAffiche onClick={() => { if (!theme.trim() || !date) { alert("Renseignez d'abord le thème et la date."); return; } setAffiche(true); }} />
+      {affiche && <AfficheStudio initial={brouillonAffiche()} pastors={pastors} regions={regions} onClose={() => setAffiche(false)} />}
       {!isNew && (
         <button onClick={() => { if (confirm("Supprimer ce séminaire ?")) onDelete(seminar.id); }} style={{
           width: "100%", marginTop: 10, color: "var(--danger)", fontSize: 13, fontWeight: 600,
@@ -8283,6 +8361,8 @@ function CoordSeminarForm({ seminar, pastors, onSave, onDelete, onClose }) {
     setPredicateurs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   }
   const filteredPastors = pastors.filter(p => p.nom.toLowerCase().includes(search.toLowerCase()));
+  const [affiche, setAffiche] = useState(false);
+  const brouillonAffiche = () => afficheDepuisProgramme({ type, groupe, theme, date, dateFin, heure, lieu, predicateurs, formateurs, predicateurJour, inviteHonneur, personneRessourceNom, personneRessourceContact }, pastors, "coordination");
 
   function handleSubmit() {
     if (!theme.trim() || !date) { alert("Merci de renseigner au moins le thème/sujet et la date de début."); return; }
@@ -8448,6 +8528,8 @@ function CoordSeminarForm({ seminar, pastors, onSave, onDelete, onClose }) {
       <Field label="Notes (facultatif)"><textarea style={{ ...inputStyle, minHeight: 60, resize: "vertical" }} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
 
       <PrimaryButton onClick={handleSubmit} icon={Check} full>Enregistrer</PrimaryButton>
+      <BoutonAffiche onClick={() => { if (!theme.trim() || !date) { alert("Renseignez d'abord le thème et la date."); return; } setAffiche(true); }} />
+      {affiche && <AfficheStudio initial={brouillonAffiche()} pastors={pastors} onClose={() => setAffiche(false)} />}
       {!isNew && (
         <button onClick={() => { if (confirm("Supprimer ce séminaire national ?")) onDelete(seminar.id); }} style={{
           width: "100%", marginTop: 10, color: "var(--danger)", fontSize: 13, fontWeight: 600,

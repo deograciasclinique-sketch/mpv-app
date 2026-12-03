@@ -63,6 +63,69 @@ public class AppSharePlugin extends Plugin {
         launch(i, call, "Envoyer le lien");
     }
 
+    /** Partage une image PNG (affiche d'un programme). Paramètres : data (base64, sans « data:… »), filename, text, whatsapp. */
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        try {
+            File out = writeImage(call, new File(getContext().getCacheDir(), "partage"));
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", out);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("image/png");
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            String text = call.getString("text", "");
+            if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
+            i.setClipData(ClipData.newRawUri(out.getName(), uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            launch(i, call, "Partager l'affiche");
+        } catch (Exception e) {
+            call.reject("Impossible de préparer l'affiche : " + e.getMessage());
+        }
+    }
+
+    /** Enregistre l'affiche dans la Galerie (dossier Images/Life Word Mission). */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        try {
+            String name = safeName(call.getString("filename", "Affiche.png"));
+            byte[] bytes = android.util.Base64.decode(call.getString("data", ""), android.util.Base64.DEFAULT);
+            JSObject r = new JSObject();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+                v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Life Word Mission");
+                Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new Exception("galerie indisponible");
+                try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) { os.write(bytes); }
+                r.put("place", "Galerie › Images › Life Word Mission");
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "Life Word Mission");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, name);
+                try (OutputStream os = new FileOutputStream(out)) { os.write(bytes); }
+                r.put("place", out.getAbsolutePath());
+            }
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Impossible d'enregistrer l'affiche : " + e.getMessage());
+        }
+    }
+
+    private File writeImage(PluginCall call, File dir) throws Exception {
+        if (!dir.exists()) dir.mkdirs();
+        File out = new File(dir, safeName(call.getString("filename", "Affiche.png")));
+        byte[] bytes = android.util.Base64.decode(call.getString("data", ""), android.util.Base64.DEFAULT);
+        try (OutputStream os = new FileOutputStream(out)) { os.write(bytes); }
+        return out;
+    }
+
+    private static String safeName(String n) {
+        String s = (n == null ? "" : n).replaceAll("[^A-Za-z0-9 ._-]", "").trim();
+        if (s.isEmpty()) s = "Affiche";
+        if (!s.toLowerCase().endsWith(".png")) s += ".png";
+        return s;
+    }
+
     @PluginMethod
     public void getVersion(PluginCall call) {
         JSObject r = new JSObject();

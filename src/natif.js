@@ -84,6 +84,32 @@ const MODE_EMPLOI = "Pour installer : ouvrir le fichier, autoriser « installer 
 export function envoyerApk() {
   return AppShare.shareApk({ text: "📲 Application Life Word Mission — Afrique et diaspora.\n" + MODE_EMPLOI });
 }
+/* ---------- affiches (images PNG) ---------- */
+// dataUrl = "data:image/png;base64,…"
+export async function partagerImage(dataUrl, filename, text, whatsapp = true) {
+  if (NATIF) {
+    return AppShare.shareImage({ data: dataUrl.split(",")[1], filename, text, whatsapp });
+  }
+  const blob = await (await fetch(dataUrl)).blob();
+  const file = new File([blob], filename, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    await navigator.share({ files: [file], text });
+    return { app: "partage" };
+  }
+  telechargerImage(dataUrl, filename);
+  return { app: "telechargement" };
+}
+export async function enregistrerImage(dataUrl, filename) {
+  if (NATIF) return AppShare.saveImage({ data: dataUrl.split(",")[1], filename });
+  telechargerImage(dataUrl, filename);
+  return { place: "Téléchargements" };
+}
+function telechargerImage(dataUrl, filename) {
+  const a = document.createElement("a");
+  a.href = dataUrl; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 export function envoyerLienApk() {
   const text = "📲 Application Life Word Mission — Afrique et diaspora.\nTélécharger pour Android : " + APK_LINK + "\n" + MODE_EMPLOI;
   if (NATIF) return AppShare.shareText({ text });
