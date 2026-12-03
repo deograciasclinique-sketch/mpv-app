@@ -10,6 +10,15 @@
  *   coordonnateur d'un pays fait entrer son pays dans la zone avec ce code, donné par le PF.
  *   Le code zone ouvre tous les pays de la zone (comme le code Afrique, mais pour la zone).
  *
+ * - Depuis la v2.8 le code pays est OBLIGATOIRE : un pays sans code ne s'ouvre que
+ *   sur les téléphones qui l'utilisaient déjà (le temps que le coordonnateur crée
+ *   le code), ou avec le code Afrique, de zone ou d'un département Afrique.
+ * - DÉPARTEMENTS AFRIQUE : chaque Chef de Département Afrique a son code
+ *   (deptAfrique) ; il ouvre tous les pays et l'espace de son département dans chacun.
+ * - ASSEMBLÉES ET DISTRICTS (document « codes-assemblees » de chaque pays) :
+ *   { a: { "<assemblée>": "<empreinte>" }, d: { "<id district>": "<empreinte>" } }.
+ *   Le code d'un district ouvre toutes ses assemblées.
+ *
  * Les codes ne sont jamais enregistrés en clair : seule leur empreinte (SHA-256)
  * est gardée, dans le document commun « codes-acces » :
  *   { afrique: "<empreinte>", pays: { BF: "<empreinte>", CI: "<empreinte>" },
@@ -19,7 +28,7 @@
  * saisies : si un code change, il faut le retaper.
  */
 import { doc, getDoc } from "firebase/firestore";
-import { db, updateKey } from "./firebase.js";
+import { db, updateKey, loadKey } from "./firebase.js";
 
 const DOC = "codes-acces";
 const CLE_LOCAL = "lwm-acces";
@@ -51,7 +60,8 @@ function normaliser(c) {
   Object.entries(z).forEach(([id, v]) => {
     if (v && typeof v === "object") zones[id] = { nom: String(v.nom || ""), pf: String(v.pf || ""), tel: String(v.tel || ""), code: String(v.code || ""), pays: Array.isArray(v.pays) ? v.pays.filter(x => typeof x === "string") : [], creeLe: v.creeLe || 0 };
   });
-  return { afrique: (c && typeof c.afrique === "string") ? c.afrique : "", pays: (c && c.pays && typeof c.pays === "object") ? c.pays : {}, zones };
+  const deptAfrique = (c && c.deptAfrique && typeof c.deptAfrique === "object") ? c.deptAfrique : {};
+  return { afrique: (c && typeof c.afrique === "string") ? c.afrique : "", pays: (c && c.pays && typeof c.pays === "object") ? c.pays : {}, zones, deptAfrique };
 }
 
 // Codes à jour (serveur) ; hors connexion, les derniers connus sur ce téléphone.
@@ -66,18 +76,36 @@ export async function chargerCodes() {
   }
 }
 
-export function accesLocal() { const a = lireJSON(CLE_LOCAL, {}); return { afrique: a.afrique || "", pays: a.pays || {}, zones: a.zones || {} }; }
+export function accesLocal() { const a = lireJSON(CLE_LOCAL, {}); return { afrique: a.afrique || "", pays: a.pays || {}, zones: a.zones || {}, depts: a.depts || {} }; }
 function ecrireAcces(a) { ecrireJSON(CLE_LOCAL, a); }
 
 export function estAfrique(codes) {
   return !!codes.afrique && accesLocal().afrique === codes.afrique;
 }
 export function paysProtege(codes, code) { return !!codes.pays[code]; }
-// Ce téléphone peut-il ouvrir ce pays ?
+
+/* Téléphones qui utilisaient déjà l'app avant le code obligatoire : ils gardent
+ * l'accès à leur pays tant que ce pays n'a pas de code. Noté une seule fois. */
+const CLE_ANCIENS = "lwm-anciens", CLE_V2 = "lwm-acces-v2";
+(function noterAnciens() {
+  try {
+    if (localStorage.getItem(CLE_V2)) return;
+    const liste = [];
+    const p = localStorage.getItem("lwm-pays");
+    if (p) liste.push(p);
+    else if (Object.keys(localStorage).some(k => k.startsWith("mpv-"))) liste.push("BF");
+    localStorage.setItem(CLE_ANCIENS, JSON.stringify(liste));
+    localStorage.setItem(CLE_V2, "1");
+  } catch (e) {}
+})();
+export function estAncien(code) { try { return (JSON.parse(localStorage.getItem(CLE_ANCIENS) || "[]") || []).includes(code); } catch (e) { return false; } }
+
+// Ce téléphone peut-il ouvrir ce pays ? (le code pays est obligatoire)
 export function peutOuvrir(codes, code) {
-  if (!paysProtege(codes, code)) return true;
   if (estAfrique(codes)) return true;
   const z = zoneDuPays(codes, code); if (z && estPF(codes, z.id)) return true;
+  if (mesDeptsAfrique(codes).length) return true;
+  if (!paysProtege(codes, code)) return estAncien(code);
   return accesLocal().pays[code] === codes.pays[code];
 }
 
@@ -90,6 +118,9 @@ export async function essayerCode(codes, codePays, saisie) {
   // code de la zone ecclésiastique du pays (Point focal)
   const z = zoneDuPays(codes, codePays);
   if (z && z.code && h === z.code) { a.zones = { ...a.zones, [z.id]: h }; ecrireAcces(a); return "zone"; }
+  // code d'un Chef de Département Afrique
+  const dep = Object.entries(codes.deptAfrique || {}).find(([, v]) => v && v === h);
+  if (dep) { a.depts = { ...a.depts, [dep[0]]: h }; ecrireAcces(a); return "dept"; }
   return "";
 }
 
@@ -197,3 +228,65 @@ export async function supprimerZone(id) {
   if (!r.erreur) quitterZone(id);
   return r;
 }
+
+/* ================= DÉPARTEMENTS AFRIQUE ================= */
+// Départements Afrique ouverts sur ce téléphone.
+export function mesDeptsAfrique(codes) {
+  const c = codes || normaliser(lireJSON(CLE_CACHE, {}));
+  const a = accesLocal().depts;
+  return Object.entries(c.deptAfrique || {}).filter(([nom, h]) => h && a[nom] === h).map(([nom]) => nom);
+}
+// Utilisable partout dans l'app (codes déjà chargés à l'ouverture).
+export function deptAfriqueOuvert(nom) { return mesDeptsAfrique().includes(nom); }
+// Le Bureau Afrique crée ou change le code d'un département Afrique.
+export async function definirCodeDeptAfrique(nom, nouveau) {
+  const h = await empreinte(nouveau);
+  const res = await updateKey(DOC, {}, (cur) => { const c = normaliser(cur); return { ...c, deptAfrique: { ...c.deptAfrique, [nom]: h } }; });
+  if (!res) return null;
+  const c = normaliser(res); ecrireJSON(CLE_CACHE, c); return c;
+}
+export async function retirerCodeDeptAfrique(nom) {
+  const res = await updateKey(DOC, {}, (cur) => { const c = normaliser(cur); const d = { ...c.deptAfrique }; delete d[nom]; return { ...c, deptAfrique: d }; });
+  if (!res) return null;
+  const c = normaliser(res); ecrireJSON(CLE_CACHE, c); return c;
+}
+export function quitterDeptAfrique(nom) { const a = accesLocal(); const d = { ...a.depts }; delete d[nom]; a.depts = d; ecrireAcces(a); }
+
+/* ================= ASSEMBLÉES ET DISTRICTS (dans chaque pays) ================= */
+const DOC_ASS = "codes-assemblees";
+const CLE_ASS = "lwm-acces-assemblees";   // { "<pays>": { a: {nom: h}, d: {id: h} } }
+function normAss(c) { return { a: (c && c.a && typeof c.a === "object") ? c.a : {}, d: (c && c.d && typeof c.d === "object") ? c.d : {} }; }
+export async function chargerCodesAssemblees() { return normAss(await loadKey(DOC_ASS, {})); }
+function accesAss(pays) { const t = lireJSON(CLE_ASS, {}); return normAss(t[pays]); }
+function ecrireAccesAss(pays, v) { const t = lireJSON(CLE_ASS, {}); t[pays] = v; ecrireJSON(CLE_ASS, t); }
+
+// Cette assemblée est-elle ouverte sur ce téléphone ?
+// districtId : district de l'assemblée (ou ""). superieur : coordination, Afrique, zone…
+export function assembleeOuverte(codesAss, pays, nom, districtId, superieur) {
+  const ha = codesAss.a[nom], hd = districtId ? codesAss.d[districtId] : "";
+  if (!ha && !hd) return true;
+  if (superieur) return true;
+  const l = accesAss(pays);
+  return (!!ha && l.a[nom] === ha) || (!!hd && l.d[districtId] === hd);
+}
+// Essaie un code pour une assemblée : celui de l'assemblée ou de son district.
+export async function essayerCodeAssemblee(codesAss, pays, nom, districtId, saisie) {
+  const h = await empreinte(saisie);
+  const l = accesAss(pays);
+  if (codesAss.a[nom] && h === codesAss.a[nom]) { l.a = { ...l.a, [nom]: h }; ecrireAccesAss(pays, l); return "assemblee"; }
+  if (districtId && codesAss.d[districtId] && h === codesAss.d[districtId]) { l.d = { ...l.d, [districtId]: h }; ecrireAccesAss(pays, l); return "district"; }
+  return "";
+}
+// Créer / changer / retirer un code (type "a" = assemblée, "d" = district).
+export async function definirCodeAss(pays, type, cleNom, nouveau) {
+  const h = nouveau ? await empreinte(nouveau) : "";
+  const res = await updateKey(DOC_ASS, {}, (cur) => {
+    const c = normAss(cur); const t = { ...c[type] };
+    if (h) t[cleNom] = h; else delete t[cleNom];
+    return { ...c, [type]: t };
+  });
+  if (!res) return null;
+  if (h) { const l = accesAss(pays); l[type] = { ...l[type], [cleNom]: h }; ecrireAccesAss(pays, l); }
+  return normAss(res);
+}
+export function verrouillerAssemblees(pays) { ecrireAccesAss(pays, { a: {}, d: {} }); }
