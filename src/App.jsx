@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, createContext, useContext } from "react";
 import {
   Home, CalendarDays, Users, MessageCircle, Shield, Plus, Phone,
   X, Check, Bell, Trash2, ChevronRight, Search, Clock, MapPin, Copy, Send,
@@ -15,7 +15,9 @@ import { NATIF, APK_LINK, useRetour, brancherRetour, versionInstallee, chercherM
 import { APP_NOM, APP_NOM_COURT, PAYS, drapeau, paysCourant, paysChoisi, choisirPays, paysParCode, devise } from "./pays.js";
 import { newVisioLink, canEmbedVisio, VISIO_SERVER } from "./visio.js";
 import { chargerCodes, peutOuvrir, paysProtege, estAfrique, essayerCode, definirCodePays, retirerCodePays, definirCodeAfrique, oublierAfrique, retenirPaysPrecedent, paysPrecedent,
-  listeZones, zoneDuPays, estPF, creerZone, entrerCodeZone, quitterZone, codeZoneJuste, ajouterPaysZone, retirerPaysZone, modifierZone, changerCodeZone, supprimerZone } from "./acces.js";
+  listeZones, zoneDuPays, estPF, creerZone, entrerCodeZone, quitterZone, codeZoneJuste, ajouterPaysZone, retirerPaysZone, modifierZone, changerCodeZone, supprimerZone,
+  mesDeptsAfrique, deptAfriqueOuvert, definirCodeDeptAfrique, retirerCodeDeptAfrique, quitterDeptAfrique,
+  chargerCodesAssemblees, assembleeOuverte, essayerCodeAssemblee, definirCodeAss, verrouillerAssemblees } from "./acces.js";
 import { RejoindreVisio, BadgeReunion, RappelsVisio } from "./VisioRoom.jsx";
 import AfficheStudio, { afficheDepuisProgramme } from "./AfficheStudio.jsx";
 import {
@@ -936,7 +938,7 @@ function PortePays() {
     );
   }
   if (!ouvert) return <EcranCodePays codes={codes} onOuvert={() => setOuvert(true)} />;
-  return <AppPays />;
+  return <AppPays codesPays={codes} />;
 }
 
 function EcranCodePays({ codes, onOuvert }) {
@@ -944,13 +946,15 @@ function EcranCodePays({ codes, onOuvert }) {
   const [err, setErr] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [autre, setAutre] = useState(false);
+  const [creer, setCreer] = useState(false);
   const prec = paysParCode(paysPrecedent());
+  const sansCode = !paysProtege(codes, PAYS_COURANT.code);
   async function valider() {
     if (!saisie.trim() || enCours) return;
     setEnCours(true); setErr("");
     const r = await essayerCode(codes, PAYS_COURANT.code, saisie);
     setEnCours(false);
-    if (r) onOuvert(); else setErr("Code incorrect. Demandez le code à votre coordonnateur national.");
+    if (r) onOuvert(); else setErr(sansCode ? "Code incorrect." : "Code incorrect. Demandez le code à votre coordonnateur national.");
   }
   return (
     <Shell>
@@ -971,11 +975,14 @@ function EcranCodePays({ codes, onOuvert }) {
         ) : (
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 700, color: "var(--primary)" }}>
-              <Lock size={18} /> Ce pays est protégé
+              <Lock size={18} /> {sansCode ? "Code d'entrée pas encore créé" : "Ce pays est protégé"}
             </div>
             <div style={{ fontSize: 13, color: "var(--ink-soft)", margin: "6px 0 16px", lineHeight: 1.5 }}>
-              Entrez le code de {PAYS_COURANT.nom} pour ouvrir ses assemblées, séminaires, rapports et finances. Le code est donné par le coordonnateur national.
+              {sansCode
+                ? <>Chaque pays a maintenant un <b>code d'entrée obligatoire</b>. {PAYS_COURANT.nom} n'en a pas encore : le coordonnateur national (ou le Bureau Afrique) doit le créer, puis le donner aux pasteurs et responsables.</>
+                : <>Entrez le code de {PAYS_COURANT.nom} pour ouvrir ses assemblées, séminaires, rapports et finances. Le code est donné par le coordonnateur national.</>}
               <br />Point focal : entrez le <b>code de votre zone ecclésiastique</b>, il ouvre tous les pays de votre zone.
+              <br />Chef de département Afrique : entrez le <b>code de votre département Afrique</b>.
               <br />Membre du Bureau Afrique : entrez le <b>code Afrique</b>, il ouvre tous les pays.
             </div>
             <Field label="Code d'accès">
@@ -983,6 +990,11 @@ function EcranCodePays({ codes, onOuvert }) {
             </Field>
             {err && <div style={{ fontSize: 12.5, color: "var(--danger)", fontWeight: 600, margin: "-4px 0 12px" }}>{err}</div>}
             <PrimaryButton onClick={valider} icon={Unlock} full>{enCours ? "Vérification…" : `Ouvrir ${PAYS_COURANT.nom}`}</PrimaryButton>
+            {sansCode && (creer
+              ? <CreerCodePaysCoord onFini={onOuvert} onAnnuler={() => setCreer(false)} />
+              : <button onClick={() => setCreer(true)} style={{ width: "100%", marginTop: 12, padding: "11px 14px", borderRadius: 10, border: "1.5px solid var(--accent-dark)", color: "var(--accent-dark)", fontSize: 14, fontWeight: 700 }}>
+                  Coordonnateur national : créer le code de {PAYS_COURANT.nom}
+                </button>)}
             {prec && prec.code !== PAYS_COURANT.code && (
               <button onClick={() => choisirPays(prec.code)} style={{ width: "100%", marginTop: 12, padding: "11px 14px", borderRadius: 10, border: "1.5px solid var(--primary)", color: "var(--primary)", fontSize: 14, fontWeight: 600 }}>
                 Revenir à {drapeau(prec.code)} {prec.nom}
@@ -998,7 +1010,47 @@ function EcranCodePays({ codes, onOuvert }) {
   );
 }
 
-function AppPays() {
+// Le coordonnateur national crée le code d'entrée de son pays avec son propre code (Direction).
+function CreerCodePaysCoord({ onFini, onAnnuler }) {
+  const [pin, setPin] = useState(null);       // null = chargement
+  const [saisie, setSaisie] = useState("");
+  const [ok, setOk] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => { loadKey("leadership-info", {}).then(l => setPin((l && l.pinCoordonnateurNational) || "")); }, []);
+  const boite = { marginTop: 12, background: "#fff", border: "1px solid var(--border)", borderRadius: 12, padding: 12 };
+  if (pin === null) return <div style={boite}>Chargement…</div>;
+  if (!pin) return (
+    <div style={boite}>
+      <div style={{ fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45 }}>
+        Le code du coordonnateur national n'existe pas encore pour {PAYS_COURANT.nom}. Demandez au <b>Bureau Afrique</b> (ou à votre Point focal) de créer le code du pays : il le fait dans Église → Pays.
+      </div>
+      <button onClick={onAnnuler} style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--ink-soft)" }}>Fermer</button>
+    </div>
+  );
+  if (!ok) return (
+    <div style={boite}>
+      <Field label="Code du coordonnateur national">
+        <PinField value={saisie} placeholder="Le code de la Direction" onChange={v => { setSaisie(v); setErr(""); }}
+          onKeyDown={e => e.key === "Enter" && (saisie.trim() === pin ? setOk(true) : setErr("Code incorrect."))} />
+      </Field>
+      {err && <div style={{ fontSize: 12.5, color: "var(--danger)", fontWeight: 600, margin: "-4px 0 10px" }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <PrimaryButton onClick={() => (saisie.trim() === pin ? setOk(true) : setErr("Code incorrect."))} icon={Unlock}>Continuer</PrimaryButton>
+        <button onClick={onAnnuler} style={{ padding: "11px 14px", fontSize: 14, fontWeight: 600, color: "var(--ink-soft)" }}>Annuler</button>
+      </div>
+    </div>
+  );
+  return (
+    <FormCode titre={`Créer le code d'entrée de ${PAYS_COURANT.nom}`} aide="Donnez-le seulement aux pasteurs et responsables du pays. Chaque téléphone le tapera une fois."
+      onAnnuler={onAnnuler}
+      onValider={async (v) => { const c = await definirCodePays(PAYS_COURANT.code, v); if (c) onFini(); else setErr("Pas enregistré : vérifiez la connexion"); }} />
+  );
+}
+
+/* Accès aux assemblées : code de l'assemblée, de son district, ou accès supérieur. */
+const AccesAssCtx = createContext(null);
+
+function AppPays({ codesPays }) {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("accueil");
   const [regions, setRegions] = useState(REGIONS_INIT);
@@ -1220,6 +1272,18 @@ function AppPays() {
     [seminars]
   );
 
+  // Codes des assemblées et districts de ce pays
+  const [codesAss, setCodesAss] = useState({ a: {}, d: {} });
+  const [versionAss, setVersionAss] = useState(0);
+  useEffect(() => { chargerCodesAssemblees().then(c => { setCodesAss(c); setVersionAss(v => v + 1); }); }, []);
+  const superieurAss = coordUnlocked || coordNatUnlocked || (!!codesPays && (estAfrique(codesPays) || (() => { const z = zoneDuPays(codesPays, PAYS_COURANT.code); return !!z && estPF(codesPays, z.id); })()));
+  const accesAss = useMemo(() => ({
+    codesAss, versionAss: versionAss + (superieurAss ? 1000 : 0), superieur: superieurAss,
+    districtId: (nom) => { const d = districtDe(districts, nom); return d ? d.id : ""; },
+    ouverte: (nom) => { const d = districtDe(districts, nom); return assembleeOuverte(codesAss, PAYS_COURANT.code, nom, d ? d.id : "", superieurAss); },
+    maj: (c) => { if (c) setCodesAss(c); setVersionAss(v => v + 1); },
+  }), [codesAss, versionAss, superieurAss, districts]);
+
   if (loading) {
     return (
       <Shell>
@@ -1232,6 +1296,7 @@ function AppPays() {
   }
 
   return (
+    <AccesAssCtx.Provider value={accesAss}>
     <Shell>
       <Header onMenu={() => setTab("aide")} active={tab === "aide"} />
       {!enLigne && (
@@ -1256,6 +1321,12 @@ function AppPays() {
       )}
       <div id="mpv-scroll" style={{ flex: 1, overflowY: "auto", padding: "16px 16px 90px" }}>
         {tab === "aide" && <MenuTab setTab={go} showToast={showToast} />}
+        {tab === "accueil" && codesPays && !paysProtege(codesPays, PAYS_COURANT.code) && (
+          <div style={{ background: "#FBEAEA", border: "1px solid #E8B4B4", borderRadius: 12, padding: "11px 13px", marginBottom: 14, fontSize: 12.5, lineHeight: 1.45, color: "#7A1F1F" }}>
+            <b>{PAYS_COURANT.nom} n'a pas encore de code d'entrée.</b> Le code est maintenant obligatoire : les nouveaux téléphones ne peuvent pas entrer sans lui.
+            <button onClick={() => go("eglise:pays")} style={{ display: "block", marginTop: 6, fontWeight: 700, color: "#7A1F1F", textDecoration: "underline" }}>Coordonnateur : créer le code →</button>
+          </div>
+        )}
         {tab === "accueil" && (
           <Accueil seminars={seminars} coordSeminars={coordSeminars} pastors={pastors} regions={regions} setTab={go} annonces={annonces} profil={profil} />
         )}
@@ -1362,6 +1433,7 @@ function AppPays() {
         </div>
       )}
     </Shell>
+    </AccesAssCtx.Provider>
   );
 }
 
@@ -1867,16 +1939,107 @@ function BoutonAffiche({ onClick }) {
 }
 
 /* Sélecteur d'assemblée groupé par région */
-function AssembleeSelect({ regions, value, onChange, style }) {
+// protege : l'assemblée choisie ne s'ouvre qu'avec son code (ou celui de son district)
+// quand la coordination lui en a donné un.
+function AssembleeSelect({ regions, value, onChange, style, protege }) {
+  const acc = useContext(AccesAssCtx);
+  const garde = !!(protege && acc);
+  const [demande, setDemande] = useState("");
+  useEffect(() => { if (garde && value && !acc.ouverte(value)) onChange(""); }, [garde, value, acc && acc.versionAss]); // eslint-disable-line
   return (
-    <select style={style || inputStyle} value={value} onChange={e => onChange(e.target.value)}>
-      <option value="">— Sélectionner —</option>
-      {regions.map(r => r.assemblees.length > 0 && (
-        <optgroup key={r.id} label={r.nom}>
-          {r.assemblees.map(a => <option key={a.id} value={a.nom}>{a.nom}</option>)}
-        </optgroup>
+    <>
+      <select style={style || inputStyle} value={garde && value && !acc.ouverte(value) ? "" : value}
+        onChange={e => { const v = e.target.value; if (garde && v && !acc.ouverte(v)) setDemande(v); else onChange(v); }}>
+        <option value="">— Sélectionner —</option>
+        {regions.map(r => r.assemblees.length > 0 && (
+          <optgroup key={r.id} label={r.nom}>
+            {r.assemblees.map(a => <option key={a.id} value={a.nom}>{garde && !acc.ouverte(a.nom) ? "🔒 " : ""}{a.nom}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      {demande && <CodeAssembleeModal nom={demande} onOk={() => { const v = demande; setDemande(""); onChange(v); }} onClose={() => setDemande("")} />}
+    </>
+  );
+}
+
+function CodeAssembleeModal({ nom, onOk, onClose }) {
+  const acc = useContext(AccesAssCtx);
+  const [saisie, setSaisie] = useState("");
+  const [err, setErr] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  async function valider() {
+    if (!saisie.trim() || enCours) return;
+    setEnCours(true);
+    const r = await essayerCodeAssemblee(acc.codesAss, PAYS_COURANT.code, nom, acc.districtId(nom), saisie);
+    setEnCours(false);
+    if (r) { acc.maj(); onOk(); } else setErr("Code incorrect. Demandez-le au pasteur de l'assemblée ou au coordonnateur.");
+  }
+  return (
+    <ModalShell title={`Assemblée ${nom}`} onClose={onClose}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--ink-soft)", lineHeight: 1.45, marginBottom: 12 }}>
+        <Lock size={18} color="var(--accent-dark)" style={{ flexShrink: 0 }} />
+        <span>Cette assemblée est protégée. Entrez le <b>code de l'assemblée</b> ou le <b>code de son district</b>. Ce téléphone le gardera.</span>
+      </div>
+      <Field label="Code d'accès">
+        <PinField value={saisie} placeholder="Code de l'assemblée ou du district" onChange={v => { setSaisie(v); setErr(""); }} onKeyDown={e => e.key === "Enter" && valider()} />
+      </Field>
+      {err && <div style={{ fontSize: 12.5, color: "var(--danger)", fontWeight: 600, margin: "-4px 0 10px" }}>{err}</div>}
+      <PrimaryButton full icon={Unlock} onClick={valider}>{enCours ? "Vérification…" : "Ouvrir l'assemblée"}</PrimaryButton>
+    </ModalShell>
+  );
+}
+
+// La coordination crée les codes des districts et des assemblées.
+function CodesAssembleesAdmin({ regions, districts, onClose, showToast }) {
+  const acc = useContext(AccesAssCtx);
+  const [form, setForm] = useState("");   // "d:<id>" ou "a:<nom>"
+  const c = acc.codesAss;
+  const toutes = flattenAssemblees(regions);
+  const sans = toutes.filter(n => !districtDe(districts, n));
+  async function enregistrer(type, cle, v) {
+    const r = await definirCodeAss(PAYS_COURANT.code, type, cle, v);
+    if (r) { acc.maj(r); setForm(""); showToast(v ? "Code enregistré" : "Code retiré"); } else showToast("Pas enregistré : vérifiez la connexion");
+  }
+  const etiquette = (ok) => (
+    <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 99, padding: "2px 8px", color: ok ? "#1F7A5C" : "var(--ink-soft)", background: ok ? "#E3F1EA" : "#EFEFEF" }}>{ok ? "Code créé" : "Pas de code"}</span>
+  );
+  const ligne = (type, cle, libelle, gras) => {
+    const existe = !!c[type][cle];
+    const id = type + ":" + cle;
+    return (
+      <div key={id} style={{ padding: "8px 0", borderTop: "1px solid var(--border)", paddingLeft: gras ? 0 : 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ flex: 1, fontSize: gras ? 14 : 13, fontWeight: gras ? 700 : 600, color: gras ? "var(--primary)" : "var(--ink)" }}>{libelle}</div>
+          {etiquette(existe)}
+          {form !== id && <button onClick={() => setForm(id)} style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)" }}>{existe ? "Changer" : "Créer"}</button>}
+        </div>
+        {form === id && (
+          <FormCode titre={`Code · ${libelle}`} aide={type === "d" ? "Il ouvre toutes les assemblées du district." : "Remettez-le au pasteur et aux responsables de l'assemblée."}
+            onAnnuler={() => setForm("")} onRetirer={existe ? () => enregistrer(type, cle, "") : null}
+            onValider={(v) => enregistrer(type, cle, v)} />
+        )}
+      </div>
+    );
+  };
+  return (
+    <ModalShell title="Codes des districts et assemblées" onClose={onClose}>
+      <div style={{ fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45, marginBottom: 10 }}>
+        Une assemblée avec un code ne s'ouvre (rapports, finances, caisse, membres, programmes) qu'avec <b>son code</b> ou <b>celui de son district</b>.
+        La coordination nationale, le Point focal et le Bureau Afrique ouvrent tout sans code.
+      </div>
+      {districts.map(d => (
+        <div key={d.id} style={{ marginBottom: 8 }}>
+          {ligne("d", d.id, `District ${d.nom}`, true)}
+          {(d.assemblees || []).map(n => ligne("a", n, n, false))}
+        </div>
       ))}
-    </select>
+      {sans.length > 0 && (
+        <div>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--accent-dark)", textTransform: "uppercase", margin: "10px 0 2px" }}>Assemblées sans district</div>
+          {sans.map(n => ligne("a", n, n, false))}
+        </div>
+      )}
+    </ModalShell>
   );
 }
 
@@ -2613,7 +2776,7 @@ function ProgrammeMensuelUnique({ seminars, setSeminars, pastors, regions }) {
   return (
     <div>
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
 
       {assemblee && (
@@ -3111,7 +3274,7 @@ function ProgrammeParAssemblee({ seminars, pastors, regions, setEditing }) {
   return (
     <div>
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
 
       {assemblee && (
@@ -3305,7 +3468,7 @@ function SeminarForm({ seminar, pastors, regions, onSave, onDelete, onClose }) {
       </div>
       <Field label="Heure"><input type="time" style={inputStyle} value={heure} onChange={e => setHeure(e.target.value)} /></Field>
       <Field label="Assemblée organisatrice">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
       <Field label="Lieu exact"><input style={inputStyle} value={lieu} onChange={e => setLieu(e.target.value)} placeholder="Ex : Chapelle centrale, secteur 15" /></Field>
       <Field label="Position GPS (facultatif)">
@@ -4050,7 +4213,7 @@ function MembresAssemblees({ regions, showToast }) {
       </div>
 
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
 
       {!assemblee ? (
@@ -5742,7 +5905,7 @@ function ProgrammeSemaine({ regions, weeklyPrograms, setWeeklyPrograms, showToas
   return (
     <div>
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
 
       {assemblee && (
@@ -5867,7 +6030,7 @@ function RapportHebdo({ regions, pastors, seminars, seminarReports, setSeminarRe
   return (
     <div>
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} />
       </Field>
 
       {assemblee && (
@@ -6365,7 +6528,7 @@ function FinancesTab({ regions, leadership, financeReports, saveFinance, deleteF
       ) : subTab === "deposer" ? (
         <>
           <Field label="Mon assemblée">
-            <AssembleeSelect regions={regions} value={assemblee} onChange={chooseAssemblee} />
+            <AssembleeSelect protege regions={regions} value={assemblee} onChange={chooseAssemblee} />
           </Field>
 
           {assemblee && (
@@ -6838,7 +7001,7 @@ function CaisseTab({ regions, leadership, assemblee, chooseAssemblee, financeRep
         />
       ) : (
         <Field label="Mon assemblée">
-          <AssembleeSelect regions={regions} value={assemblee} onChange={chooseAssemblee} />
+          <AssembleeSelect protege regions={regions} value={assemblee} onChange={chooseAssemblee} />
         </Field>
       )}
 
@@ -7190,7 +7353,7 @@ function RapportActivites({ regions, activityReports, financeReports, saveActivi
         Le rapport complet de la semaine : culte, mission, formation, famille, difficultés. La partie finances est reprise automatiquement du rapport déposé par le financier.
       </div>
       <Field label="Assemblée">
-        <AssembleeSelect regions={regions} value={assemblee} onChange={chooseAssemblee} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={chooseAssemblee} />
       </Field>
 
       {assemblee && (
@@ -8850,7 +9013,8 @@ function PlansDepartements({ deptPlans, saveDeptPlan, deleteDeptPlan, deptBilans
 
   const annees = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1, now.getFullYear() + 2];
   const viaCode = unlockedDepts.includes(dept);
-  const acces = !!dept && (adminUnlocked || viaCode);
+  const viaAfrique = !!dept && deptAfriqueOuvert(dept);
+  const acces = !!dept && (adminUnlocked || viaCode || viaAfrique);
   const resp = responsableOf(deptHeads, dept);
 
   function unlockDept(d) { const next = [...new Set([...unlockedDepts, d])]; setUnlockedDepts(next); writeUnlockedDepts(next); }
@@ -8922,6 +9086,9 @@ function PlansDepartements({ deptPlans, saveDeptPlan, deleteDeptPlan, deptBilans
                 <button onClick={() => { lockDept(dept); showToast("Espace verrouillé"); }} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 700, color: "#fff", background: "rgba(255,255,255,.15)", borderRadius: 8, padding: "6px 10px" }}>
                   <Unlock size={13} /> Verrouiller
                 </button>
+              )}
+              {!viaCode && !adminUnlocked && viaAfrique && (
+                <span style={{ fontSize: 11.5, opacity: .85, alignSelf: "center" }}>Ouvert avec le code du département Afrique</span>
               )}
               {!viaCode && adminUnlocked && (
                 <span style={{ fontSize: 11.5, opacity: .85, alignSelf: "center" }}>Ouvert avec le code du chef du département</span>
@@ -10242,7 +10409,7 @@ function BibleReports({ pastors, regions, bibleReports, setBibleReports, showToa
         À déposer chaque fin de semaine, le dimanche soir avant minuit. Le pasteur lecteur remplit, pour chaque jour, 2 chapitres de l'Ancien Testament et 1 chapitre du Nouveau Testament, puis un résumé en bas.
       </div>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        <AssembleeSelect regions={regions} value={assemblee} onChange={setAssemblee} style={{ ...inputStyle, flex: 1, fontSize: 13 }} />
+        <AssembleeSelect protege regions={regions} value={assemblee} onChange={setAssemblee} style={{ ...inputStyle, flex: 1, fontSize: 13 }} />
         <button onClick={() => { const debut = mondayOf(new Date().toISOString().slice(0, 10)); setEditing({ assemblee, semaine: debut, jours: emptyJoursLecture(debut) }); }} style={{
           background: "var(--primary)", color: "#fff", borderRadius: 9, padding: "0 14px",
           display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600
@@ -10766,6 +10933,7 @@ function Organigramme({ leadership, regions, districts, deptHeads, go }) {
 function DistrictsView({ regions, districts, saveDistrict, deleteDistrict, activityReports, financeReports, leadership, canEdit, natUnlocked, onUnlockNat, onLockNat, coordUnlocked, onUnlockCoord, onLockCoord, showToast }) {
   const [ouvert, setOuvert] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [codesOuvert, setCodesOuvert] = useState(false);
   const toutes = flattenAssemblees(regions);
   const sansDistrict = toutes.filter(a => !districtDe(districts, a));
   const d = ouvert ? districts.find(x => x.id === ouvert) : null;
@@ -10803,10 +10971,14 @@ function DistrictsView({ regions, districts, saveDistrict, deleteDistrict, activ
           description="Tout le monde peut consulter les districts et le suivi des rapports. Tant que le coordonnateur national n'a pas de code (onglet Direction), c'est le chef du département qui crée et modifie les districts." />
       )}
       {canEdit && (
-        <div style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
           <PrimaryButton onClick={() => setEditing({ nom: "", coordonnateur: "", contact: "", secretaire: "", assemblees: [] })} icon={Plus} full>Nouveau district</PrimaryButton>
+          <button onClick={() => setCodesOuvert(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "11px 14px", borderRadius: 10, border: "1.5px solid var(--primary)", color: "var(--primary)", fontSize: 14, fontWeight: 700, background: "#fff" }}>
+            <Lock size={16} /> Codes des districts et assemblées
+          </button>
         </div>
       )}
+      {codesOuvert && <CodesAssembleesAdmin regions={regions} districts={districts} onClose={() => setCodesOuvert(false)} showToast={showToast} />}
       {districts.length === 0 ? (
         <EmptyState icon={Network} text="Aucun district pour l'instant. Le coordonnateur national peut les créer et y ranger les assemblées." />
       ) : (
@@ -11202,7 +11374,8 @@ function CodesAcces({ codes, setCodes, leadership, natUnlocked, onUnlockNat, sho
     if (!saisie.trim()) return;
     const r = await essayerCode(codes, "", saisie);
     if (r === "afrique") { setSaisie(""); setErr(""); setCodes({ ...codes }); showToast("Mode Bureau Afrique : tous les pays sont ouverts sur ce téléphone"); }
-    else setErr("Code Afrique incorrect.");
+    else if (r === "dept") { setSaisie(""); setErr(""); setCodes({ ...codes }); showToast("Code du département Afrique accepté : tous les pays et l'espace de votre département sont ouverts"); }
+    else setErr("Code incorrect.");
   }
   function codeCoord() {
     if (saisie.trim() && saisie.trim() === pinCoord) { setSaisie(""); setErr(""); onUnlockNat(); }
@@ -11216,14 +11389,13 @@ function CodesAcces({ codes, setCodes, leadership, natUnlocked, onUnlockNat, sho
         <div style={texte}>
           {protege
             ? <>Protégé : il faut ce code pour ouvrir {PAYS_COURANT.nom} sur un téléphone. Les autres pays voient {PAYS_COURANT.nom} dans la liste mais ne peuvent pas l'ouvrir.</>
-            : <><b style={{ color: "var(--danger)" }}>Pas encore de code :</b> tout le monde peut ouvrir {PAYS_COURANT.nom}, même depuis un autre pays. Créez un code et donnez-le seulement aux pasteurs et responsables de {PAYS_COURANT.nom}.</>}
+            : <><b style={{ color: "var(--danger)" }}>Pas encore de code :</b> le code est obligatoire. Les nouveaux téléphones ne peuvent pas entrer dans {PAYS_COURANT.nom} tant qu'il n'est pas créé. Créez-le et donnez-le seulement aux pasteurs et responsables.</>}
         </div>
         {form === "pays" ? (
           <FormCode
             titre={protege ? "Changer le code du pays" : "Créer le code du pays"}
             aide="Après le changement, chaque téléphone devra taper le nouveau code une fois."
             onAnnuler={() => setForm("")}
-            onRetirer={protege && afrique ? async () => { const c = await retirerCodePays(PAYS_COURANT.code); if (c) { setCodes(c); setForm(""); showToast("Code retiré : le pays est ouvert à tous"); } else pasEnregistre(); } : null}
             onValider={async (v) => { const c = await definirCodePays(PAYS_COURANT.code, v); if (c) { setCodes(c); setForm(""); showToast(`Code enregistré. Communiquez-le aux membres de ${PAYS_COURANT.nom}.`); } else pasEnregistre(); }}
           />
         ) : peutChanger ? (
@@ -11265,15 +11437,62 @@ function CodesAcces({ codes, setCodes, leadership, natUnlocked, onUnlockNat, sho
           </>
         ) : (
           <>
-            <div style={{ ...texte, marginBottom: 8 }}>Membre du Bureau Afrique ? Entrez le code Afrique pour ouvrir tous les pays sur ce téléphone.</div>
+            <div style={{ ...texte, marginBottom: 8 }}>Membre du Bureau Afrique ou Chef de département Afrique ? Entrez votre code pour ouvrir tous les pays sur ce téléphone.</div>
             <div style={{ display: "flex", gap: 8 }}>
-              <div style={{ flex: 1 }}><PinField value={form === "entrer" ? saisie : ""} placeholder="Code Afrique" onChange={v => { setForm("entrer"); setSaisie(v); setErr(""); }} onKeyDown={e => e.key === "Enter" && codeAfrique()} /></div>
+              <div style={{ flex: 1 }}><PinField value={form === "entrer" ? saisie : ""} placeholder="Code Afrique ou code de département Afrique" onChange={v => { setForm("entrer"); setSaisie(v); setErr(""); }} onKeyDown={e => e.key === "Enter" && codeAfrique()} /></div>
               <PrimaryButton onClick={codeAfrique} icon={Unlock}>OK</PrimaryButton>
             </div>
             {form === "entrer" && err && <div style={{ fontSize: 12.5, color: "var(--danger)", fontWeight: 600, marginTop: 6 }}>{err}</div>}
           </>
         )}
       </div>
+      <CodesDeptsAfrique codes={codes} setCodes={setCodes} afrique={afrique} showToast={showToast} />
+    </div>
+  );
+}
+
+// Codes des Chefs de Département Afrique (créés par le Bureau Afrique).
+function CodesDeptsAfrique({ codes, setCodes, afrique, showToast }) {
+  const [form, setForm] = useState("");
+  const miens = mesDeptsAfrique(codes);
+  if (!afrique && !miens.length) return null;
+  const carte = { background: "#fff", borderRadius: 14, border: "1px solid var(--border)", padding: "14px", marginBottom: 12 };
+  const lien = { fontSize: 12.5, fontWeight: 700, color: "var(--primary)", padding: "4px 0" };
+  return (
+    <div style={carte}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700, color: "var(--accent-dark)", textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 6 }}>
+        <Target size={13} /> Départements Afrique
+      </div>
+      <div style={{ fontSize: 12.5, color: "var(--ink-soft)", lineHeight: 1.45, marginBottom: 10 }}>
+        {afrique
+          ? "Chaque Chef de Département Afrique reçoit son code : il ouvre tous les pays, et dans chaque pays l'espace de son département (plans, bilans, rapports). Créez-les ici et remettez chaque code à son chef."
+          : "Ce téléphone est ouvert avec le code de votre département Afrique : tous les pays, et l'espace de votre département dans chaque pays."}
+      </div>
+      {DEPARTEMENTS_ALWM.map(d => {
+        const existe = !!(codes.deptAfrique || {})[d.nom];
+        const ouvert = miens.includes(d.nom);
+        if (!afrique && !ouvert) return null;
+        return (
+          <div key={d.nom} style={{ borderTop: "1px solid var(--border)", padding: "9px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ flex: 1, fontSize: 13.5, fontWeight: 700 }}>{d.nom}</div>
+              <span style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 99, padding: "2px 8px", color: existe ? "#1F7A5C" : "var(--danger)", background: existe ? "#E3F1EA" : "#F5E4E4" }}>
+                {ouvert ? "Ouvert ici" : existe ? "Code créé" : "Pas de code"}
+              </span>
+            </div>
+            {form === d.nom ? (
+              <FormCode titre={`Code Afrique · ${d.nom}`} aide="L'ancien code (s'il existait) ne marchera plus." onAnnuler={() => setForm("")}
+                onRetirer={existe ? async () => { const c = await retirerCodeDeptAfrique(d.nom); if (c) { setCodes(c); setForm(""); showToast("Code retiré"); } else showToast("Pas enregistré : vérifiez la connexion"); } : null}
+                onValider={async (v) => { const c = await definirCodeDeptAfrique(d.nom, v); if (c) { setCodes(c); setForm(""); showToast(`Code du département ${d.nom} enregistré`); } else showToast("Pas enregistré : vérifiez la connexion"); }} />
+            ) : (
+              <div style={{ display: "flex", gap: 16 }}>
+                {afrique && <button onClick={() => setForm(d.nom)} style={lien}>{existe ? "Changer le code" : "Créer le code"}</button>}
+                {ouvert && <button onClick={() => { quitterDeptAfrique(d.nom); setCodes({ ...codes }); showToast("Code du département retiré de ce téléphone"); }} style={{ ...lien, color: "var(--ink-soft)" }}>Fermer sur ce téléphone</button>}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -11942,7 +12161,6 @@ function VueAfrique({ leadership, natUnlocked, onUnlockNat, showToast }) {
                   <FormCode
                     titre={`Code de ${l.pays.nom}`}
                     onAnnuler={() => setCodePour("")}
-                    onRetirer={paysProtege(codes, l.pays.code) ? async () => { const c = await retirerCodePays(l.pays.code); if (c) { setCodes(c); setCodePour(""); showToast(`${l.pays.nom} : code retiré, le pays est ouvert à tous`); } else showToast("Pas enregistré : vérifiez la connexion"); } : null}
                     onValider={async (v) => { const c = await definirCodePays(l.pays.code, v); if (c) { setCodes(c); setCodePour(""); showToast(`Code de ${l.pays.nom} enregistré. Communiquez-le à son coordonnateur national.`); } else showToast("Pas enregistré : vérifiez la connexion"); }}
                   />
                 )}
