@@ -87,11 +87,15 @@ export function envoyerApk() {
 /* ---------- affiches (images PNG) ---------- */
 // dataUrl = "data:image/png;base64,…"
 export async function partagerImage(dataUrl, filename, text, whatsapp = true) {
+  const pdf = /\.pdf$/i.test(filename);
   if (NATIF) {
-    return AppShare.shareImage({ data: dataUrl.split(",")[1], filename, text, whatsapp });
+    const data = dataUrl.split(",")[1];
+    return pdf
+      ? AppShare.shareFile({ data, filename, text, whatsapp, mime: "application/pdf" })
+      : AppShare.shareImage({ data, filename, text, whatsapp });
   }
   const blob = await (await fetch(dataUrl)).blob();
-  const file = new File([blob], filename, { type: "image/png" });
+  const file = new File([blob], filename, { type: pdf ? "application/pdf" : "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     await navigator.share({ files: [file], text });
     return { app: "partage" };
@@ -100,7 +104,12 @@ export async function partagerImage(dataUrl, filename, text, whatsapp = true) {
   return { app: "telechargement" };
 }
 export async function enregistrerImage(dataUrl, filename) {
-  if (NATIF) return AppShare.saveImage({ data: dataUrl.split(",")[1], filename });
+  if (NATIF) {
+    const data = dataUrl.split(",")[1];
+    return /\.pdf$/i.test(filename)
+      ? AppShare.saveFile({ data, filename, mime: "application/pdf" })
+      : AppShare.saveImage({ data, filename });
+  }
   telechargerImage(dataUrl, filename);
   return { place: "Téléchargements" };
 }

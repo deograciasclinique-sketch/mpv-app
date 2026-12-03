@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Share2, Download, Image as ImageIcon, Wand2, Trash2 } from "lucide-react";
-import { MODELES, DESIGNS, paletteDe, dessinerAffiche, chargerPolices, chargerImage, texteDates, nomFichierAffiche } from "./affiche.js";
+import { MODELES, DESIGNS, paletteDe, dessinerAffiche, affichePdf, chargerPolices, chargerImage, texteDates, nomFichierAffiche } from "./affiche.js";
 import { useRetour, partagerImage, enregistrerImage } from "./natif.js";
 import { paysCourant } from "./pays.js";
 
@@ -89,6 +89,7 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
   const [source, setSource] = useState("");
   const [pret, setPret] = useState(false);
   const [occupe, setOccupe] = useState(false);
+  const [format, setFormat] = useState("image");
   const canvasRef = useRef(null);
   const logoRef = useRef(null);
   const photoRef = useRef(null);
@@ -162,17 +163,24 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
     return true;
   }
 
+  // Image (PNG) ou PDF, selon le format choisi
+  function fichier() {
+    const nom = nomFichierAffiche(a);
+    if (format === "pdf") return { url: affichePdf(canvasRef.current), nom: nom.replace(/\.png$/i, ".pdf") };
+    return { url: canvasRef.current.toDataURL("image/png"), nom };
+  }
+
   async function partager(whatsapp) {
     if (!verifier() || occupe) return;
     setOccupe(true);
     try {
       redessiner();
-      const url = canvasRef.current.toDataURL("image/png");
-      const r = await partagerImage(url, nomFichierAffiche(a), message(), whatsapp);
-      if (r && r.app === "telechargement") toast("Affiche téléchargée");
+      const { url, nom } = fichier();
+      const r = await partagerImage(url, nom, message(), whatsapp);
+      if (r && r.app === "telechargement") toast(format === "pdf" ? "Affiche PDF téléchargée" : "Affiche téléchargée");
     } catch (e) {
       const m = String((e && e.message) || e || "");
-      if (/not implemented|shareImage/i.test(m)) alert("Mettez l'application à jour (Menu → Application) pour partager les affiches.");
+      if (/not implemented|shareImage|shareFile/i.test(m)) alert("Mettez l'application à jour (Menu → Application) pour partager les affiches.");
       else if (!/abort|cancel/i.test(m)) alert("Partage impossible : " + m);
     } finally { setOccupe(false); }
   }
@@ -182,11 +190,12 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
     setOccupe(true);
     try {
       redessiner();
-      const r = await enregistrerImage(canvasRef.current.toDataURL("image/png"), nomFichierAffiche(a));
-      toast("Affiche enregistrée" + (r && r.place ? " : " + r.place : ""));
+      const { url, nom } = fichier();
+      const r = await enregistrerImage(url, nom);
+      toast((format === "pdf" ? "PDF enregistré" : "Affiche enregistrée") + (r && r.place ? " : " + r.place : ""));
     } catch (e) {
       const m = String((e && e.message) || e || "");
-      if (/not implemented|saveImage/i.test(m)) alert("Mettez l'application à jour (Menu → Application) pour enregistrer les affiches.");
+      if (/not implemented|saveImage|saveFile/i.test(m)) alert("Mettez l'application à jour (Menu → Application) pour enregistrer les affiches.");
       else alert("Enregistrement impossible : " + m);
     } finally { setOccupe(false); }
   }
@@ -217,9 +226,19 @@ export default function AfficheStudio({ initial, programmes = [], pastors = [], 
           {!pret && <div style={{ textAlign: "center", fontSize: 12, color: "var(--ink-soft)", padding: 8 }}>Préparation de l'affiche…</div>}
         </div>
 
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}>Format :</span>
+          {[["image", "Image"], ["pdf", "PDF"]].map(([k, nom]) => (
+            <button key={k} onClick={() => setFormat(k)} style={{
+              flex: 1, padding: "8px 10px", borderRadius: 999, fontSize: 13, fontWeight: 700,
+              border: format === k ? "2px solid var(--primary)" : "1px solid var(--border)",
+              background: format === k ? "var(--primary)" : "#fff", color: format === k ? "#fff" : "var(--ink)",
+            }}>{nom}</button>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
           <button onClick={() => partager(true)} style={bouton("#1F8F4E", "#fff")}><Share2 size={16} /> WhatsApp</button>
-          <button onClick={enregistrer} style={bouton("var(--primary)", "#fff")}><Download size={16} /> Enregistrer</button>
+          <button onClick={enregistrer} style={bouton("var(--primary)", "#fff")}><Download size={16} /> {format === "pdf" ? "Enregistrer le PDF" : "Enregistrer"}</button>
         </div>
         <button onClick={() => partager(false)} style={{ ...bouton("#fff", "var(--ink)"), width: "100%", marginBottom: 18 }}>
           <Share2 size={15} /> Partager vers une autre application
