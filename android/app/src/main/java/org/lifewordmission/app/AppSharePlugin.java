@@ -111,6 +111,65 @@ public class AppSharePlugin extends Plugin {
         }
     }
 
+    /** Partage un fichier quelconque (affiche en PDF). Paramètres : data (base64), filename, mime, text, whatsapp. */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        try {
+            String name = safeFile(call.getString("filename", "Affiche.pdf"));
+            File dir = new File(getContext().getCacheDir(), "partage");
+            if (!dir.exists()) dir.mkdirs();
+            File out = new File(dir, name);
+            byte[] bytes = android.util.Base64.decode(call.getString("data", ""), android.util.Base64.DEFAULT);
+            try (OutputStream os = new FileOutputStream(out)) { os.write(bytes); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", out);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType(call.getString("mime", "application/pdf"));
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            String text = call.getString("text", "");
+            if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
+            i.setClipData(ClipData.newRawUri(out.getName(), uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            launch(i, call, "Partager l'affiche");
+        } catch (Exception e) {
+            call.reject("Impossible de préparer le PDF : " + e.getMessage());
+        }
+    }
+
+    /** Enregistre un fichier (affiche en PDF) dans Téléchargements/Life Word Mission. */
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        try {
+            String name = safeFile(call.getString("filename", "Affiche.pdf"));
+            String mime = call.getString("mime", "application/pdf");
+            byte[] bytes = android.util.Base64.decode(call.getString("data", ""), android.util.Base64.DEFAULT);
+            JSObject r = new JSObject();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+                v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Life Word Mission");
+                Uri uri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new Exception("dossier Téléchargements indisponible");
+                try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) { os.write(bytes); }
+                r.put("place", "Téléchargements › Life Word Mission");
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Life Word Mission");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, name);
+                try (OutputStream os = new FileOutputStream(out)) { os.write(bytes); }
+                r.put("place", out.getAbsolutePath());
+            }
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Impossible d'enregistrer le PDF : " + e.getMessage());
+        }
+    }
+
+    private static String safeFile(String n) {
+        String s = (n == null ? "" : n).replaceAll("[^A-Za-z0-9 ._-]", "").trim();
+        return s.isEmpty() ? "Affiche.pdf" : s;
+    }
+
     private File writeImage(PluginCall call, File dir) throws Exception {
         if (!dir.exists()) dir.mkdirs();
         File out = new File(dir, safeName(call.getString("filename", "Affiche.png")));

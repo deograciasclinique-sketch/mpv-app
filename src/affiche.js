@@ -518,3 +518,36 @@ export function nomFichierAffiche(a) {
   const base = [a.titreType || a.type || "Programme", a.date].filter(Boolean).join(" - ");
   return ("Affiche - " + base).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 ._-]/g, "").trim() + ".png";
 }
+
+/* ---------- PDF ----------
+ * Affiche en PDF d'une page (largeur A4, format 4:5), sans bibliothèque :
+ * l'image JPEG est placée telle quelle dans le PDF. Renvoie une data URL « application/pdf ». */
+export function affichePdf(canvas) {
+  const jpeg = canvas.toDataURL("image/jpeg", 0.95);
+  const bin = atob(jpeg.split(",")[1]);
+  const img = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) img[i] = bin.charCodeAt(i);
+  const pw = 595.28, ph = +(pw * canvas.height / canvas.width).toFixed(2);
+  const enc = new TextEncoder();
+  const parts = [], offsets = [];
+  let len = 0;
+  const add = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { offsets[n] = len; add(`${n} 0 obj\n`); body(); add("\nendobj\n"); };
+  add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  obj(1, () => add("<< /Type /Catalog /Pages 2 0 R >>"));
+  obj(2, () => add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+  obj(3, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+  obj(4, () => {
+    add(`<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`);
+    add(img); add("\nendstream");
+  });
+  const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  obj(5, () => add(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+  const xref = len;
+  add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => String(offsets[n]).padStart(10, "0") + " 00000 n \n").join("")}`);
+  add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const all = new Uint8Array(len);
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  let s = ""; for (let i = 0; i < all.length; i += 0x8000) s += String.fromCharCode.apply(null, all.subarray(i, i + 0x8000));
+  return "data:application/pdf;base64," + btoa(s);
+}
