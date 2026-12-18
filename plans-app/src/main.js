@@ -109,7 +109,7 @@ function rendre() {
 function ongletsDe(p) {
   const t = [];
   if (p.type === "general") t.push({ id: "assemblee", ic: "⛪", lib: "Assemblée" });
-  else t.push({ id: "semaine", ic: "✅", lib: "Ma semaine" });
+  else t.push({ id: "semaine", ic: "📝", lib: "Ma semaine" });
   t.push({ id: "actions", ic: "📋", lib: p.type === "general" ? "Dates clés" : "Mes actions" });
   t.push({ id: "calendrier", ic: "📅", lib: "Calendrier" });
   t.push({ id: "plan", ic: "📖", lib: "Mon plan" });
@@ -399,7 +399,7 @@ if (NATIF) {
     if (p && onglet !== ongletsDe(p)[0].id) { onglet = null; return rendre(); }
     App.exitApp();
   });
-  StatusBar.setBackgroundColor({ color: "#1F4D2B" }).catch(() => {});
+  StatusBar.setBackgroundColor({ color: "#1A3E8C" }).catch(() => {});
 }
 
 rendre();
