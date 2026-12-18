@@ -185,6 +185,60 @@ public class AppSharePlugin extends Plugin {
         return s;
     }
 
+    /**
+     * Mise à jour dans l'application : télécharge l'APK (url) dans le cache puis ouvre l'installateur Android.
+     * Si l'autorisation « installer des applications inconnues » manque, ouvre le réglage correspondant.
+     */
+    @PluginMethod
+    public void installUpdate(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final Context ctx = getContext();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                && !ctx.getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent s = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + ctx.getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(s);
+            } catch (Exception ignored) { }
+            call.reject("AUTORISATION");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                File dir = new File(ctx.getCacheDir(), "partage");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, "Plans-2027-Bobo-maj.apk");
+                java.net.HttpURLConnection c = null;
+                String u = url;
+                for (int i = 0; i < 6; i++) { // suit les redirections (GitHub -> stockage)
+                    c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400) { u = c.getHeaderField("Location"); c.disconnect(); continue; }
+                    if (code != 200) throw new Exception("réponse " + code);
+                    break;
+                }
+                try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                }
+                c.disconnect();
+                Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", out);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Téléchargement impossible : " + e.getMessage());
+            }
+        }).start();
+    }
+
     @PluginMethod
     public void getVersion(PluginCall call) {
         JSObject r = new JSObject();

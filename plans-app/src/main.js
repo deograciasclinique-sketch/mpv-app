@@ -19,6 +19,9 @@ let onglet = null;
 let semaineDecal = 0; // 0 = semaine en cours, -1 = semaine précédente…
 let filtre = "tous";
 let lecture = null; // plan ouvert en lecture seule depuis le plan général
+let maj = null;      // { n, url } : nouvelle version disponible
+let build = 0;       // numéro de la version installée
+const API_VERSIONS = "https://api.github.com/repos/deograciasclinique-sketch/mpv-app/releases?per_page=40";
 
 function charger() {
   try { return Object.assign({ monPlan: null, nom: "", statuts: {}, semaines: {} }, JSON.parse(localStorage.getItem(CLE) || "{}")); }
@@ -99,6 +102,7 @@ function rendre() {
       <div class="titres"><h1>${esc(p.court)}</h1><p>${esc(chef)}${lecture ? " · lecture" : ""}</p></div>
       <button class="btn-icone" data-act="menu" aria-label="Menu">☰</button>
     </header>
+    ${maj ? `<div class="maj"><div><b>Nouvelle version disponible</b><span>Version 1.${maj.n} · vos données sont conservées</span></div><button data-act="maj">Mettre à jour</button></div>` : ""}
     <main id="contenu"></main>
     <nav class="onglets">${tabs.map((t) => `<button class="${t.id === onglet ? "actif" : ""}" data-onglet="${t.id}"><span class="ic">${t.ic}</span>${t.lib}</button>`).join("")}</nav>`;
   const c = document.getElementById("contenu");
@@ -309,11 +313,59 @@ function vueAssemblee(c) {
     <div class="choix"><h2>Départements</h2>${ligne("dep")}<h2>Groupes d'action</h2>${ligne("groupe")}</div>`;
 }
 
+// ---------- mise à jour dans l'application ----------
+async function verifierMaj(manuel = false) {
+  if (!NATIF) return;
+  try {
+    if (!build) build = Number((await AppShare.getVersion()).build) || 0;
+    if (manuel) toast("Recherche d'une mise à jour…");
+    const r = await fetch(API_VERSIONS, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error("réponse " + r.status);
+    const liste = await r.json();
+    let best = null;
+    for (const v of liste) {
+      const m = /^plans-bobo-v1\.(\d+)$/.exec(v.tag_name || "");
+      const a = (v.assets || []).find((x) => x.name === "Plans-2027-Bobo.apk");
+      if (m && a && (!best || Number(m[1]) > best.n)) best = { n: Number(m[1]), url: a.browser_download_url };
+    }
+    etat.dernierControle = Date.now(); sauver();
+    if (best && best.n > build) {
+      maj = best; rendre();
+// contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
+if (NATIF) {
+  AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
+  if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
+}
+      if (manuel) installerMaj();
+    } else {
+      maj = null;
+      if (manuel) toast("Vous avez déjà la dernière version (1." + build + ")");
+    }
+  } catch (e) {
+    if (manuel) toast("Pas de connexion : réessayez plus tard");
+  }
+}
+async function installerMaj() {
+  if (!maj) return verifierMaj(true);
+  toast("Téléchargement de la mise à jour… (3 à 4 Mo)");
+  try {
+    await AppShare.installUpdate({ url: maj.url });
+  } catch (e) {
+    if (String(e.message || e).includes("AUTORISATION")) {
+      alert("Pour installer la mise à jour, autorisez « Installer des applications inconnues » pour Plans 2027 Bobo dans l'écran qui vient de s'ouvrir, puis revenez et appuyez à nouveau sur « Mettre à jour ».");
+    } else {
+      toast("Téléchargement impossible, ouverture du lien…");
+      try { await AppShare.openUrl({ url: maj.url }); } catch { window.open(maj.url, "_blank"); }
+    }
+  }
+}
+
 // ---------- menu ----------
 function menu() {
   const v = document.createElement("div");
   v.className = "voile";
   v.innerHTML = `<div class="feuille"><h2>Menu</h2>
+    ${NATIF ? `<button class="item" data-m="maj">⬇️ Mettre à jour l'application${build ? " (version 1." + build + ")" : ""}</button>` : ""}
     <button class="item" data-m="changer">🔄 Changer de plan</button>
     <button class="item" data-m="nom">✏️ Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
     ${NATIF ? `<button class="item" data-m="apk">📲 Envoyer l'application à un responsable</button>` : ""}
@@ -326,6 +378,7 @@ function menu() {
     if (e.target === v || m === "fermer") return v.remove();
     if (!m) return;
     v.remove();
+    if (m === "maj") return verifierMaj(true);
     if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
     if (m === "nom") { const n = prompt("Votre nom (il apparaît dans vos rapports) :", etat.nom || ""); if (n !== null) { etat.nom = n.trim(); sauver(); rendre(); } }
     if (m === "apk") { try { await AppShare.shareApk({ text: "Application Plans 2027 de l'église de Bobo-Dioulasso : ouvrez le fichier puis Installer." }); } catch { partager("Plans 2027 Bobo : " + LIEN_APK); } }
@@ -353,6 +406,11 @@ app.addEventListener("click", (e) => {
   if ((x = el("[data-tache]"))) {
     const s = donneesSemaine(p), i = Number(x.dataset.tache);
     s.taches[i] = !s.taches[i]; sauver(); return rendre();
+// contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
+if (NATIF) {
+  AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
+  if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
+}
   }
   if ((x = el("[data-statut]"))) {
     const id = x.closest("[data-action]").dataset.action, st = statutsDe(p), v = x.dataset.statut;
@@ -362,6 +420,7 @@ app.addEventListener("click", (e) => {
   }
   const act = el("[data-act]")?.dataset.act;
   if (act === "menu") return menu();
+  if (act === "maj") return installerMaj();
   if (act === "retour") { lecture = null; onglet = null; return rendre(); }
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
   if (act === "sem-suiv") { semaineDecal++; return rendre(); }
@@ -403,3 +462,8 @@ if (NATIF) {
 }
 
 rendre();
+// contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
+if (NATIF) {
+  AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
+  if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
+}
