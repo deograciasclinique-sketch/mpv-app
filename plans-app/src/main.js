@@ -120,21 +120,49 @@ function ongletsDe(p) {
   return t;
 }
 
+const ICONES = { general: "⛪", dmf: "🕊️", dc: "📣", dac: "🎵", df: "💰", dp: "🤝", ddsef: "🏡", dpli: "🛠️", dajr: "⚖️", hommes: "👨", femmes: "👩", jeunes: "🎓", plusjeunes: "🧒" };
+function joursAvant2027() {
+  const d = Math.ceil((new Date(2027, 0, 1) - aujourdhui()) / 864e5);
+  return d > 0 ? d : 0;
+}
 function rendreChoix() {
-  const grp = (type) => PLANS.filter((p) => p.type === type).map((p, i) => `
-    <button class="plan-btn ${p.type}" data-choisir="${p.id}">
-      <span class="pastille">${p.type === "dep" ? i + 1 : p.type === "general" ? "⛪" : p.court.replace("Groupe des ", "")[0]}</span>
-      <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span>
-    </button>`).join("");
+  const tuile = (p) => `
+    <button class="tuile ${p.type}" data-choisir="${p.id}">
+      <span class="tic">${ICONES[p.id] || "📌"}</span>
+      <b>${esc(p.court.replace("Groupe des ", ""))}</b>
+      <span class="chef">${esc(p.chef)}</span>
+    </button>`;
+  const g = general();
+  const j = joursAvant2027();
   app.innerHTML = `
-    <header class="entete"><img class="logo" src="logo.png" alt="" />
-      <div class="titres"><h1>Plans d'action 2027</h1><p>Église de Bobo-Dioulasso · Life Word Mission</p></div></header>
-    <main class="choix">
-      <div class="carte"><p class="intro"><b>Bienvenue !</b> Choisissez le plan dont vous êtes responsable. Vous pourrez en changer à tout moment dans le menu ☰.</p>
-      <p class="petit">« Un peuple fécond et multiplié » (Exode 1.7)</p></div>
-      <h2>Pasteur principal et Comité</h2>${grp("general")}
-      <h2>Départements</h2>${grp("dep")}
-      <h2>Groupes d'action</h2>${grp("groupe")}
+    <section class="hero">
+      <div class="hero-haut">
+        <img class="hero-logo" src="logo.png" alt="Life Word Mission" />
+        <div>
+          <div class="hero-eglise">Life Word Mission</div>
+          <div class="hero-lieu">Église de Bobo-Dioulasso</div>
+        </div>
+      </div>
+      <h1>Plans d'action <span>2027</span></h1>
+      <p class="hero-theme">« Un peuple fécond et multiplié »<small>Exode 1.7</small></p>
+      <div class="hero-stats">
+        <div><b>13</b><span>plans</span></div>
+        <div><b>${PLANS.reduce((n, p) => n + (p.type !== "general" ? (p.actions || []).length : 0), 0)}</b><span>actions datées</span></div>
+        <div><b>${j || "2027"}</b><span>${j ? "jours avant 2027" : "c'est parti"}</span></div>
+      </div>
+    </section>
+    <main class="accueil">
+      <p class="accueil-q">Quel plan suivez-vous ?</p>
+      <button class="tuile-large" data-choisir="general">
+        <span class="tic">${ICONES.general}</span>
+        <span class="tl-txt"><b>${esc(g.court)}</b><span>${esc(g.chef)}</span></span>
+        <span class="fleche">›</span>
+      </button>
+      <h2 class="rubrique">Départements</h2>
+      <div class="tuiles">${PLANS.filter((p) => p.type === "dep").map(tuile).join("")}</div>
+      <h2 class="rubrique">Groupes d'action</h2>
+      <div class="tuiles">${PLANS.filter((p) => p.type === "groupe").map(tuile).join("")}</div>
+      <p class="pied">Vos données restent sur cet appareil · fonctionne sans connexion</p>
     </main>`;
 }
 
