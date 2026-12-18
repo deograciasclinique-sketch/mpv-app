@@ -1,0 +1,405 @@
+// Plans 2027 — Église de Bobo-Dioulasso (Life Word Mission)
+// Application des plans d'action : semaine type, rapport du dimanche, actions datées, calendrier.
+// Toutes les données restent sur le téléphone (aucun compte, fonctionne sans connexion).
+import "./style.css";
+import "./data.js";
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { StatusBar } from "@capacitor/status-bar";
+
+const PLANS = window.PLANS;
+const AppShare = registerPlugin("AppShare");
+const NATIF = Capacitor.isNativePlatform();
+const CLE = "plans2027-bobo";
+const LIEN_APK = "https://github.com/deograciasclinique-sketch/mpv-app/releases";
+
+// ---------- état ----------
+let etat = charger();
+let onglet = null;
+let semaineDecal = 0; // 0 = semaine en cours, -1 = semaine précédente…
+let filtre = "tous";
+let lecture = null; // plan ouvert en lecture seule depuis le plan général
+
+function charger() {
+  try { return Object.assign({ monPlan: null, nom: "", statuts: {}, semaines: {} }, JSON.parse(localStorage.getItem(CLE) || "{}")); }
+  catch { return { monPlan: null, nom: "", statuts: {}, semaines: {} }; }
+}
+function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
+const plan = (id) => PLANS.find((p) => p.id === id);
+const general = () => plan("general");
+
+// ---------- dates ----------
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const versDate = (s) => { const [a, m, j] = s.split("-").map(Number); return new Date(a, m - 1, j); };
+const aujourdhui = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const fr = (d, annee = false) => `${d.getDate()} ${MOIS[d.getMonth()]}${annee ? " " + d.getFullYear() : ""}`;
+function lundi(decal = 0) {
+  const d = aujourdhui();
+  const j = (d.getDay() + 6) % 7; // lundi = 0
+  d.setDate(d.getDate() - j + decal * 7);
+  return d;
+}
+function trimestre(a) {
+  if (a.recurrent || !a.debut) return 0;
+  const d = versDate(a.debut);
+  if (d.getFullYear() > 2027) return 4;
+  if (d.getFullYear() < 2027) return 1;
+  return Math.floor(d.getMonth() / 3) + 1;
+}
+function etatDate(a, st) {
+  if (st && st.s) return null;
+  if (a.recurrent || !a.debut) return null;
+  const t = aujourdhui(), d0 = versDate(a.debut), d1 = versDate(a.fin || a.debut);
+  if (a.aConfirmer) return ["conf", "date à confirmer"];
+  if (d1 < t) return ["retard", "en retard"];
+  if (d0 <= t && t <= d1) return ["encours", "en cours"];
+  const jours = Math.round((d0 - t) / 864e5);
+  if (jours <= 14) return ["bientot", jours === 0 ? "aujourd'hui" : `dans ${jours} j`];
+  return null;
+}
+
+// ---------- utilitaires ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function toast(msg) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+async function partager(texte) {
+  if (NATIF) {
+    try { await AppShare.shareText({ text: texte }); return; } catch (e) { /* on essaie la suite */ }
+  }
+  if (navigator.share) { try { await navigator.share({ text: texte }); return; } catch {} }
+  window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank");
+}
+async function copier(texte) {
+  try { await navigator.clipboard.writeText(texte); toast("Copié"); }
+  catch {
+    const z = document.createElement("textarea"); z.value = texte; document.body.appendChild(z); z.select();
+    try { document.execCommand("copy"); toast("Copié"); } catch { toast("Copie impossible"); }
+    z.remove();
+  }
+}
+
+// ---------- rendu ----------
+const app = document.getElementById("app");
+
+function rendre() {
+  const p = lecture ? plan(lecture) : plan(etat.monPlan);
+  if (!p) return rendreChoix();
+  const tabs = ongletsDe(p);
+  if (!tabs.find((t) => t.id === onglet)) onglet = tabs[0].id;
+  const chef = p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
+  app.innerHTML = `
+    <header class="entete">
+      ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">←</button>` : `<img class="logo" src="/logo.png" alt="" />`}
+      <div class="titres"><h1>${esc(p.court)}</h1><p>${esc(chef)}${lecture ? " · lecture" : ""}</p></div>
+      <button class="btn-icone" data-act="menu" aria-label="Menu">☰</button>
+    </header>
+    <main id="contenu"></main>
+    <nav class="onglets">${tabs.map((t) => `<button class="${t.id === onglet ? "actif" : ""}" data-onglet="${t.id}"><span class="ic">${t.ic}</span>${t.lib}</button>`).join("")}</nav>`;
+  const c = document.getElementById("contenu");
+  ({ semaine: vueSemaine, actions: vueActions, calendrier: vueCalendrier, plan: vuePlan, assemblee: vueAssemblee })[onglet](c, p);
+  window.scrollTo(0, 0);
+}
+
+function ongletsDe(p) {
+  const t = [];
+  if (p.type === "general") t.push({ id: "assemblee", ic: "⛪", lib: "Assemblée" });
+  else t.push({ id: "semaine", ic: "✅", lib: "Ma semaine" });
+  t.push({ id: "actions", ic: "📋", lib: p.type === "general" ? "Dates clés" : "Mes actions" });
+  t.push({ id: "calendrier", ic: "📅", lib: "Calendrier" });
+  t.push({ id: "plan", ic: "📖", lib: "Mon plan" });
+  return t;
+}
+
+function rendreChoix() {
+  const grp = (type) => PLANS.filter((p) => p.type === type).map((p, i) => `
+    <button class="plan-btn ${p.type}" data-choisir="${p.id}">
+      <span class="pastille">${p.type === "dep" ? i + 1 : p.type === "general" ? "⛪" : p.court.replace("Groupe des ", "")[0]}</span>
+      <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span>
+    </button>`).join("");
+  app.innerHTML = `
+    <header class="entete"><img class="logo" src="/logo.png" alt="" />
+      <div class="titres"><h1>Plans d'action 2027</h1><p>Église de Bobo-Dioulasso · Life Word Mission</p></div></header>
+    <main class="choix">
+      <div class="carte"><p class="intro"><b>Bienvenue !</b> Choisissez le plan dont vous êtes responsable. Vous pourrez en changer à tout moment dans le menu ☰.</p>
+      <p class="petit">« Un peuple fécond et multiplié » (Exode 1.7)</p></div>
+      <h2>Pasteur principal et Comité</h2>${grp("general")}
+      <h2>Départements</h2>${grp("dep")}
+      <h2>Groupes d'action</h2>${grp("groupe")}
+    </main>`;
+}
+
+// ----- Ma semaine -----
+function cleSemaine() { return iso(lundi(semaineDecal)); }
+function donneesSemaine(p) {
+  etat.semaines[p.id] = etat.semaines[p.id] || {};
+  const k = cleSemaine();
+  etat.semaines[p.id][k] = etat.semaines[p.id][k] || { taches: [], chiffres: {}, diff: "", besoin: "", prochaine: "" };
+  return etat.semaines[p.id][k];
+}
+function texteRapport(p, s) {
+  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const titre = (p.modele[0] || "RAPPORT").split("—")[0].trim();
+  const resp = (p.modele[1] || "").split(":")[0].trim() || "Responsable";
+  const nom = p.type === "groupe" ? (etat.nom || "...") : p.chef;
+  const n = p.semaine.length;
+  const faites = [], non = [];
+  for (let i = 0; i < n; i++) (s.taches[i] ? faites : non).push(i + 1);
+  const ch = p.chiffres.map((c) => `${c} : ${s.chiffres[c] !== undefined && s.chiffres[c] !== "" ? s.chiffres[c] : "..."}`).join(" / ");
+  return [
+    `${titre} — semaine du ${fr(l)} au ${fr(d, true)}`,
+    `${resp} : ${nom}`,
+    `1. Fait : ${faites.length ? "tâches " + faites.join(", ") : "aucune tâche"}${non.length ? " (pas fait : " + non.join(", ") + ")" : ""} — ${faites.length}/${n}`,
+    `2. Chiffres : ${ch}`,
+    `3. Difficulté : ${s.diff || "aucune"}`,
+    `4. Besoin : ${s.besoin || "aucun"}`,
+    `5. Semaine prochaine : ${s.prochaine || "..."}`,
+  ].join("\n");
+}
+function vueSemaine(c, p) {
+  const s = donneesSemaine(p);
+  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const nb = p.semaine.filter((_, i) => s.taches[i]).length;
+  const pct = Math.round((nb / p.semaine.length) * 100);
+  c.innerHTML = `
+    <div class="carte">
+      <div class="semaine-nav">
+        <button data-act="sem-prec" aria-label="Semaine précédente">‹</button>
+        <div class="lib">Semaine du ${fr(l)} au ${fr(d)}<div class="petit">${semaineDecal === 0 ? "semaine en cours" : semaineDecal < 0 ? "semaine passée" : "semaine à venir"}</div></div>
+        <button data-act="sem-suiv" aria-label="Semaine suivante">›</button>
+      </div>
+      <div class="barre"><div style="width:${pct}%"></div></div>
+      <div class="petit" style="margin-top:6px">${nb} tâche${nb > 1 ? "s" : ""} faite${nb > 1 ? "s" : ""} sur ${p.semaine.length}</div>
+    </div>
+    <div class="carte"><h2>Ma semaine type</h2>
+      ${p.semaine.map((t, i) => `
+        <div class="tache ${s.taches[i] ? "faite" : ""}" data-tache="${i}">
+          <div class="case ${s.taches[i] ? "coche" : ""}">${s.taches[i] ? "✓" : ""}</div>
+          <div class="txt"><span class="num">${i + 1}.</span>${esc(t)}</div>
+        </div>`).join("")}
+    </div>
+    <div class="carte"><h2>${esc(p.rapportTitre || "Mon rapport du dimanche")}</h2>
+      <p class="petit">Remplissez les chiffres de la semaine, puis envoyez le rapport dimanche matin.</p>
+      <div class="grille2">
+        ${p.chiffres.map((ch) => `<div><label class="champ">${esc(ch)}</label><input class="nombre" inputmode="numeric" data-chiffre="${esc(ch)}" value="${esc(s.chiffres[ch] ?? "")}" /></div>`).join("")}
+      </div>
+      <label class="champ">Difficulté</label><textarea data-champ="diff" placeholder="Ce qui a été difficile cette semaine">${esc(s.diff)}</textarea>
+      <label class="champ">Besoin</label><textarea data-champ="besoin" placeholder="L'aide dont vous avez besoin">${esc(s.besoin)}</textarea>
+      <label class="champ">Semaine prochaine</label><textarea data-champ="prochaine" placeholder="Ce qui est prévu">${esc(s.prochaine)}</textarea>
+      <h3>Aperçu du rapport</h3>
+      <div class="apercu" id="apercu">${esc(texteRapport(p, s))}</div>
+      <button class="btn wa" data-act="envoyer">Envoyer le rapport (WhatsApp)</button>
+      <button class="btn clair" data-act="copier">Copier le texte</button>
+      ${s.envoye ? `<div class="envoye">✓ Rapport envoyé le ${fr(new Date(s.envoye), true)}</div>` : ""}
+      ${p.rapportNote ? `<p class="petit" style="margin-top:10px">${esc(p.rapportNote)}</p>` : ""}
+    </div>`;
+}
+
+// ----- Mes actions -----
+const STATUTS = [["fait", "Fait"], ["retard", "Fait en retard"], ["reporte", "Reporté"], ["pasfait", "Pas fait"]];
+function statutsDe(p) { etat.statuts[p.id] = etat.statuts[p.id] || {}; return etat.statuts[p.id]; }
+function taux(p, t) {
+  const st = statutsDe(p);
+  const liste = p.actions.filter((a) => trimestre(a) === t);
+  const faites = liste.filter((a) => ["fait", "retard"].includes(st[a.id]?.s)).length;
+  return { faites, total: liste.length, pct: liste.length ? Math.round((faites / liste.length) * 100) : 0 };
+}
+function trimCourant() {
+  const t = aujourdhui();
+  if (t.getFullYear() < 2027) return 1;
+  if (t.getFullYear() > 2027) return 4;
+  return Math.floor(t.getMonth() / 3) + 1;
+}
+function vueActions(c, p) {
+  const st = statutsDe(p);
+  const tc = trimCourant();
+  const lib = { 1: "1er trim.", 2: "2e trim.", 3: "3e trim.", 4: "4e trim." };
+  let liste = p.actions;
+  if (filtre !== "tous") {
+    if (filtre === "afaire") liste = liste.filter((a) => !st[a.id]?.s);
+    else if (filtre === "retard") liste = liste.filter((a) => etatDate(a, st[a.id])?.[0] === "retard");
+    else liste = liste.filter((a) => trimestre(a) === Number(filtre));
+  }
+  const groupes = [1, 2, 3, 4, 0].map((t) => [t, liste.filter((a) => trimestre(a) === t)]).filter(([, l]) => l.length);
+  const nomT = { 0: "Toute l'année", 1: "1er trimestre (janv. – mars)", 2: "2e trimestre (avr. – juin)", 3: "3e trimestre (juil. – sept.)", 4: "4e trimestre (oct. – déc.)" };
+  c.innerHTML = `
+    <div class="carte"><h2>Taux de réalisation</h2>
+      <div class="trims">${[1, 2, 3, 4].map((t) => { const r = taux(p, t); return `<div class="trim ${t === tc ? "cur" : ""}"><b>${r.pct} %</b><span>${lib[t]} · ${r.faites}/${r.total}</span></div>`; }).join("")}</div>
+      <p class="petit" style="margin:10px 0 0">Taux = actions faites ÷ actions prévues. Revues : 4 avril, 4 juillet, 3 octobre 2027 et 2 janvier 2028.</p>
+      <button class="btn clair" data-act="partager-eval">Partager mon évaluation</button>
+    </div>
+    <div class="filtres">
+      ${[["tous", "Toutes"], ["afaire", "À faire"], ["retard", "En retard"], ["1", "T1"], ["2", "T2"], ["3", "T3"], ["4", "T4"]].map(([v, l]) => `<button class="${filtre === v ? "actif" : ""}" data-filtre="${v}">${l}</button>`).join("")}
+    </div>
+    ${groupes.length ? groupes.map(([t, l]) => `<h3 style="color:var(--vert);margin:16px 4px 8px;font-size:15px">${nomT[t]}</h3>` + l.map((a) => carteAction(a, st[a.id])).join("")).join("") : `<div class="vide">Aucune action ici.</div>`}`;
+}
+function carteAction(a, s) {
+  const b = etatDate(a, s);
+  return `<div class="action" data-action="${a.id}">
+    <div class="quand">${esc(a.quand)}${b ? `<span class="badge ${b[0]}">${b[1]}</span>` : ""}</div>
+    <div class="quoi">${esc(a.action)}</div>
+    ${a.resp || a.indic ? `<div class="meta">${a.resp ? "👤 " + esc(a.resp) : ""}${a.indic ? " · 📏 " + esc(a.indic) : ""}</div>` : ""}
+    <div class="statuts">${STATUTS.map(([v, l]) => `<button class="${s?.s === v ? "on " + v : ""}" data-statut="${v}">${l}</button>`).join("")}</div>
+    ${s?.s && s.s !== "pasfait" && s.s !== "reporte" ? `<div class="realise">Réalisé le <input type="date" data-date value="${s.d || ""}" /></div>` : ""}
+  </div>`;
+}
+function texteEvaluation(p) {
+  const st = statutsDe(p);
+  const t = trimCourant();
+  const r = taux(p, t);
+  const noms = { fait: "Fait", retard: "Fait en retard", reporte: "Reporté", pasfait: "Pas fait" };
+  const lignes = p.actions.filter((a) => trimestre(a) === t).map((a) => {
+    const s = st[a.id];
+    return `- ${a.quand} : ${a.action} → ${s?.s ? noms[s.s] + (s.d ? " le " + fr(versDate(s.d)) : "") : "pas encore fait"}`;
+  });
+  return [`ÉVALUATION — ${p.court} — ${t === 1 ? "1er" : t + "e"} trimestre 2027`, `Responsable : ${p.type === "groupe" ? etat.nom || "..." : p.chef}`,
+    `Taux de réalisation : ${r.faites}/${r.total} (${r.pct} %)`, "", ...lignes].join("\n");
+}
+
+// ----- Calendrier -----
+function vueCalendrier(c, p) {
+  const t = aujourdhui();
+  const evts = [];
+  const vus = new Set();
+  const ajouter = (src, a) => {
+    if (!a.debut || a.recurrent) return;
+    const k = a.debut + "|" + a.action.toLowerCase().replace(/[^a-zà-ÿ]/g, "").slice(0, 40);
+    if (vus.has(k)) return; vus.add(k);
+    const d1 = versDate(a.fin || a.debut); if (d1 >= t) evts.push({ d: versDate(a.debut), fin: d1, a, src });
+  };
+  (general().actions || []).forEach((a) => ajouter("Assemblée", a));
+  if (p.id !== "general") (p.actions || []).forEach((a) => ajouter(p.court, a));
+  evts.sort((x, y) => x.d - y.d);
+  const prochains = evts.slice(0, 25);
+  const rec = [...(general().actions || []), ...(p.id !== "general" ? p.actions || [] : [])].filter((a) => a.recurrent);
+  c.innerHTML = `
+    <div class="carte"><h2>Prochaines dates</h2>
+      ${prochains.length ? prochains.map((e) => `<div class="evt"><div class="jour"><b>${e.d.getDate()}</b><span>${MOIS[e.d.getMonth()]}</span></div>
+        <div><div class="txt">${esc(e.a.action)}</div><div class="src">${esc(e.a.quand)} · ${esc(e.src)}</div></div></div>`).join("") : `<div class="vide">Aucune date à venir.</div>`}
+    </div>
+    ${rec.length ? `<div class="carte"><h2>Chaque semaine ou chaque mois</h2>${rec.map((a) => `<div class="evt"><div class="jour"><b>↻</b><span>régulier</span></div><div><div class="txt">${esc(a.action)}</div><div class="src">${esc(a.quand)}</div></div></div>`).join("")}</div>` : ""}`;
+}
+
+// ----- Mon plan -----
+function vuePlan(c, p) {
+  c.innerHTML = `<div class="carte doc"><h1 style="font-size:18px;color:var(--vert);margin:0 0 6px">${esc(p.titre)}</h1>${p.html.replace(/<table>/g, '<div class="tbl"><table>').replace(/<\/table>/g, "</table></div>")}</div>`;
+}
+
+// ----- Assemblée (plan général) -----
+function vueAssemblee(c) {
+  const t = aujourdhui();
+  const g = general();
+  const prochain = (g.actions || []).filter((a) => a.debut && !a.recurrent && versDate(a.fin || a.debut) >= t).sort((x, y) => x.debut.localeCompare(y.debut))[0];
+  const ligne = (type) => PLANS.filter((p) => p.type === type).map((p) => `
+    <button class="plan-btn ${p.type}" data-lire="${p.id}"><span class="pastille">${p.type === "dep" ? "D" : "G"}</span>
+    <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span></button>`).join("");
+  c.innerHTML = `
+    <div class="carte"><h2>2027 : on repart de 10 sauvés</h2>
+      <p class="intro">Deux priorités pour toute l'année : <b>ramener ceux qui sont partis</b> et <b>évangéliser les non-sauvés</b>.</p>
+      <p class="petit">Objectif proposé : 15 sauvés fidèles en mars, 20 en juin, 30 en septembre, 40 en décembre.</p>
+      ${prochain ? `<h3>Prochaine date clé</h3><div class="evt"><div class="jour"><b>${versDate(prochain.debut).getDate()}</b><span>${MOIS[versDate(prochain.debut).getMonth()]}</span></div><div class="txt">${esc(prochain.action)}<div class="src">${esc(prochain.quand)}</div></div></div>` : ""}
+    </div>
+    <div class="carte"><h2>Le rapport du dimanche</h2>
+      <p class="intro">Chaque chef envoie son rapport avant <b>8h00</b> dans le groupe WhatsApp des responsables. Les groupes d'action l'envoient au chef du DDSEF avant 7h30. Après le culte : 10 minutes de point avec le Pasteur principal.</p></div>
+    <div class="choix"><h2>Départements</h2>${ligne("dep")}<h2>Groupes d'action</h2>${ligne("groupe")}</div>`;
+}
+
+// ---------- menu ----------
+function menu() {
+  const v = document.createElement("div");
+  v.className = "voile";
+  v.innerHTML = `<div class="feuille"><h2>Menu</h2>
+    <button class="item" data-m="changer">🔄 Changer de plan</button>
+    <button class="item" data-m="nom">✏️ Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
+    ${NATIF ? `<button class="item" data-m="apk">📲 Envoyer l'application à un responsable</button>` : ""}
+    <button class="item" data-m="sauvegarde">💾 Sauvegarder mes données</button>
+    <button class="item" data-m="restaurer">♻️ Restaurer une sauvegarde</button>
+    <button class="item" data-m="fermer">Fermer</button>
+    <p class="petit">Vos données restent sur ce téléphone. Plans 2027 · Église de Bobo-Dioulasso · Life Word Mission</p></div>`;
+  v.addEventListener("click", async (e) => {
+    const m = e.target.closest("[data-m]")?.dataset.m;
+    if (e.target === v || m === "fermer") return v.remove();
+    if (!m) return;
+    v.remove();
+    if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
+    if (m === "nom") { const n = prompt("Votre nom (il apparaît dans vos rapports) :", etat.nom || ""); if (n !== null) { etat.nom = n.trim(); sauver(); rendre(); } }
+    if (m === "apk") { try { await AppShare.shareApk({ text: "Application Plans 2027 de l'église de Bobo-Dioulasso : ouvrez le fichier puis Installer." }); } catch { partager("Plans 2027 Bobo : " + LIEN_APK); } }
+    if (m === "sauvegarde") partager("SAUVEGARDE-PLANS2027:" + btoa(unescape(encodeURIComponent(JSON.stringify(etat)))));
+    if (m === "restaurer") {
+      const t = prompt("Collez ici le texte de sauvegarde :");
+      if (t) {
+        try { const j = JSON.parse(decodeURIComponent(escape(atob(t.trim().replace(/^SAUVEGARDE-PLANS2027:/, ""))))); etat = Object.assign(etat, j); sauver(); rendre(); toast("Données restaurées"); }
+        catch { toast("Texte de sauvegarde non valide"); }
+      }
+    }
+  });
+  document.body.appendChild(v);
+}
+
+// ---------- événements ----------
+app.addEventListener("click", (e) => {
+  const el = (sel) => e.target.closest(sel);
+  let x;
+  if ((x = el("[data-choisir]"))) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); return rendre(); }
+  if ((x = el("[data-onglet]"))) { onglet = x.dataset.onglet; return rendre(); }
+  if ((x = el("[data-lire]"))) { lecture = x.dataset.lire; onglet = "plan"; return rendre(); }
+  if ((x = el("[data-filtre]"))) { filtre = x.dataset.filtre; return rendre(); }
+  const p = lecture ? plan(lecture) : plan(etat.monPlan);
+  if ((x = el("[data-tache]"))) {
+    const s = donneesSemaine(p), i = Number(x.dataset.tache);
+    s.taches[i] = !s.taches[i]; sauver(); return rendre();
+  }
+  if ((x = el("[data-statut]"))) {
+    const id = x.closest("[data-action]").dataset.action, st = statutsDe(p), v = x.dataset.statut;
+    if (st[id]?.s === v) delete st[id];
+    else st[id] = { s: v, d: ["fait", "retard"].includes(v) ? st[id]?.d || iso(aujourdhui()) : "" };
+    sauver(); const y = window.scrollY; rendre(); window.scrollTo(0, y); return;
+  }
+  const act = el("[data-act]")?.dataset.act;
+  if (act === "menu") return menu();
+  if (act === "retour") { lecture = null; onglet = null; return rendre(); }
+  if (act === "sem-prec") { semaineDecal--; return rendre(); }
+  if (act === "sem-suiv") { semaineDecal++; return rendre(); }
+  if (act === "envoyer" || act === "copier") {
+    const s = donneesSemaine(p), t = texteRapport(p, s);
+    if (act === "copier") return copier(t);
+    s.envoye = Date.now(); sauver(); partager(t);
+    const y = window.scrollY; rendre(); window.scrollTo(0, y); return;
+  }
+  if (act === "partager-eval") return partager(texteEvaluation(p));
+});
+app.addEventListener("input", (e) => {
+  const p = lecture ? plan(lecture) : plan(etat.monPlan);
+  if (!p) return;
+  const t = e.target;
+  if (t.dataset.chiffre !== undefined || t.dataset.champ) {
+    const s = donneesSemaine(p);
+    if (t.dataset.chiffre !== undefined) s.chiffres[t.dataset.chiffre] = t.value; else s[t.dataset.champ] = t.value;
+    sauver();
+    const ap = document.getElementById("apercu"); if (ap) ap.textContent = texteRapport(p, s);
+  }
+  if (t.dataset.date !== undefined) {
+    const id = t.closest("[data-action]").dataset.action, st = statutsDe(p);
+    if (st[id]) { st[id].d = t.value; sauver(); }
+  }
+});
+
+// Bouton retour d'Android
+if (NATIF) {
+  App.addListener("backButton", () => {
+    const v = document.querySelector(".voile");
+    if (v) return v.remove();
+    if (lecture) { lecture = null; onglet = null; return rendre(); }
+    const p = plan(etat.monPlan);
+    if (p && onglet !== ongletsDe(p)[0].id) { onglet = null; return rendre(); }
+    App.exitApp();
+  });
+  StatusBar.setBackgroundColor({ color: "#1F4D2B" }).catch(() => {});
+}
+
+rendre();
