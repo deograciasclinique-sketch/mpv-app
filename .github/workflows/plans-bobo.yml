@@ -16,6 +16,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Version PC / navigateur, installable comme une application (Chrome, Edge) :
+  # les fichiers du site sont poussés sur la branche « plans-site », servie par GitHub Pages.
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Construire le site
+        working-directory: plans-app
+        run: |
+          npm install --no-audit --no-fund
+          npx vite build
+          touch dist/.nojekyll
+      - name: Publier sur la branche plans-site
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: plans-site
+          publish_dir: plans-app/dist
+          force_orphan: true
+          commit_message: "Site Plans 2027 Bobo"
+
   apk:
     runs-on: ubuntu-latest
     defaults:

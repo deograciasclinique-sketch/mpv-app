@@ -98,7 +98,7 @@ function rendre() {
   const chef = p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
   app.innerHTML = `
     <header class="entete">
-      ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">←</button>` : `<img class="logo" src="/logo.png" alt="" />`}
+      ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">←</button>` : `<img class="logo" src="logo.png" alt="" />`}
       <div class="titres"><h1>${esc(p.court)}</h1><p>${esc(chef)}${lecture ? " · lecture" : ""}</p></div>
       <button class="btn-icone" data-act="menu" aria-label="Menu">☰</button>
     </header>
@@ -127,7 +127,7 @@ function rendreChoix() {
       <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span>
     </button>`).join("");
   app.innerHTML = `
-    <header class="entete"><img class="logo" src="/logo.png" alt="" />
+    <header class="entete"><img class="logo" src="logo.png" alt="" />
       <div class="titres"><h1>Plans d'action 2027</h1><p>Église de Bobo-Dioulasso · Life Word Mission</p></div></header>
     <main class="choix">
       <div class="carte"><p class="intro"><b>Bienvenue !</b> Choisissez le plan dont vous êtes responsable. Vous pourrez en changer à tout moment dans le menu ☰.</p>
@@ -331,11 +331,6 @@ async function verifierMaj(manuel = false) {
     etat.dernierControle = Date.now(); sauver();
     if (best && best.n > build) {
       maj = best; rendre();
-// contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
-if (NATIF) {
-  AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
-  if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
-}
       if (manuel) installerMaj();
     } else {
       maj = null;
@@ -406,11 +401,6 @@ app.addEventListener("click", (e) => {
   if ((x = el("[data-tache]"))) {
     const s = donneesSemaine(p), i = Number(x.dataset.tache);
     s.taches[i] = !s.taches[i]; sauver(); return rendre();
-// contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
-if (NATIF) {
-  AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
-  if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
-}
   }
   if ((x = el("[data-statut]"))) {
     const id = x.closest("[data-action]").dataset.action, st = statutsDe(p), v = x.dataset.statut;
@@ -462,6 +452,10 @@ if (NATIF) {
 }
 
 rendre();
+// version PC / navigateur : installable comme une application, fonctionne sans connexion
+if (!NATIF && "serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 // contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
 if (NATIF) {
   AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
