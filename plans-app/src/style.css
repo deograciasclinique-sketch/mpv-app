@@ -193,3 +193,34 @@ textarea { width: 100%; min-height: 64px; padding: 10px 12px; border: 1px solid 
 .pied { text-align: center; color: var(--gris); font-size: 13px; line-height: 1.45; margin: 18px 10px 0; }
 @media (min-width: 820px) { .tuiles { grid-template-columns: repeat(4, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .tuile, .tuile-large { transition: none; } }
+
+/* ===== Suivi du Pasteur ===== */
+.vu-pasteur { display: flex; gap: 10px; margin: 0 4px 14px; font-size: 13.5px; line-height: 1.4; color: #44506A; }
+.vu-pasteur svg { width: 20px; height: 20px; flex: none; color: var(--vert); }
+.porte > svg { width: 38px; height: 38px; color: var(--vert); margin-bottom: 10px; }
+.porte h2 { font-size: 22px; padding: 0; border: 0; }
+.porte-msg { min-height: 20px; margin: 10px 0 0; font-size: 14.5px; font-weight: 600; color: var(--rouge); }
+.suivi-total { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 2px 6px; font-size: 14px; color: #44506A; }
+.suivi-total b { display: block; font-family: var(--titre); font-size: 36px; line-height: 1; color: var(--vert); }
+.suivi-total small { font-size: 18px; font-weight: 600; color: var(--gris); }
+#suivi-etat { margin: 10px 0 0; text-align: center; }
+.suivi-ligne { width: 100%; display: flex; align-items: flex-start; gap: 12px; text-align: left; border: 0; border-bottom: 1px solid var(--ligne); background: none; padding: 14px 2px; color: var(--texte); }
+.sl-ic { width: 42px; height: 42px; border-radius: 13px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--pale); color: var(--vert); }
+.sl-ic.groupe { background: #FDECEC; color: var(--or); }
+.sl-ic svg { width: 23px; height: 23px; }
+.sl-txt { flex: 1; min-width: 0; font-size: 13.5px; color: #4D5870; line-height: 1.35; }
+.sl-txt > span { display: block; }
+.sl-txt b { display: block; font-size: 15.5px; color: var(--texte); }
+.sl-txt .sl-alerte { color: var(--rouge); font-weight: 600; }
+.sl-txt .barre { height: 5px; margin-top: 8px; }
+.sl-txt .barre i { display: block; height: 100%; border-radius: 6px; background: var(--vert); }
+.sl-act { flex: none; text-align: right; font-size: 12.5px; color: #4D5870; }
+.sl-act b { display: block; font-size: 15.5px; color: var(--vert); font-variant-numeric: tabular-nums; }
+.lien-retour { border: 0; background: none; color: var(--vert); font-weight: 700; min-height: 44px; padding: 0 4px; display: flex; align-items: center; gap: 8px; }
+.lien-retour svg { width: 20px; height: 20px; }
+.sa { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--pale); font-size: 14.5px; line-height: 1.35; }
+.sa:last-child { border-bottom: 0; }
+.sa b { display: block; font-size: 13px; color: var(--vert); }
+.sa .badge { flex: none; max-width: 42%; margin: 0; }
+.badge.st-fait { background: var(--vert); color: #fff; } .badge.st-retard { background: var(--vert2); color: #fff; }
+.badge.st-reporte { background: #FCE9CC; color: #7A4B00; } .badge.st-pasfait { background: var(--rouge); color: #fff; }

@@ -10,6 +10,7 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { ICONES } from "./icones.js";
 import { ouvrir, ouvertureActive } from "./ouverture.js";
+import * as Suivi from "./suivi.js";
 
 const PLANS = window.PLANS;
 const AppShare = registerPlugin("AppShare");
@@ -24,6 +25,8 @@ let semaineDecal = 0; // 0 = semaine en cours, -1 = semaine précédente…
 let filtre = "tous";
 let lecture = null; // plan ouvert en lecture seule depuis le plan général
 let maj = null;      // { n, url } : nouvelle version disponible
+let suiviPlan = null; // plan ouvert dans le suivi du Pasteur
+let suiviEtat = "";   // message de chargement du suivi
 let build = 0;       // numéro de la version installée
 const API_VERSIONS = "https://api.github.com/repos/deograciasclinique-sketch/mpv-app/releases?per_page=40";
 
@@ -31,7 +34,28 @@ function charger() {
   try { return Object.assign({ monPlan: null, nom: "", statuts: {}, semaines: {} }, JSON.parse(localStorage.getItem(CLE) || "{}")); }
   catch { return { monPlan: null, nom: "", statuts: {}, semaines: {} }; }
 }
-function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
+function sauver() {
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
+  Suivi.programmerEnvoi(paquet, majEnvoi);
+}
+// ce que le Pasteur reçoit : seulement si ce téléphone a rempli quelque chose dans son plan
+function paquet() {
+  const id = etat.monPlan;
+  if (!id || id === "general") return null;
+  const sem = {};
+  Object.entries(etat.semaines[id] || {}).sort((a, b) => b[0].localeCompare(a[0])).forEach(([k, s]) => {
+    if (Object.keys(sem).length < 16 && (s.taches.some(Boolean) || Object.values(s.chiffres).some((v) => v !== "") || s.diff || s.besoin || s.prochaine || s.envoye)) sem[k] = s;
+  });
+  const statuts = etat.statuts[id] || {};
+  if (!Object.keys(sem).length && !Object.keys(statuts).length) return null;
+  return { plan: id, nom: etat.nom || "", semaines: sem, statuts };
+}
+const quandCourt = (t) => { const d = new Date(t); return `${fr(d)} à ${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`; };
+function texteEnvoi() {
+  const e = Suivi.dernierEnvoi(etat.monPlan);
+  return e ? `Reçu par le Pasteur principal le ${quandCourt(e.quand)}.` : "Envoyé au Pasteur dès que vous remplissez et que vous avez une connexion.";
+}
+function majEnvoi() { const x = document.getElementById("envoi-pasteur"); if (x) x.textContent = texteEnvoi(); }
 const plan = (id) => PLANS.find((p) => p.id === id);
 const general = () => plan("general");
 
@@ -110,13 +134,13 @@ function rendre() {
     <main id="contenu"></main>
     <nav class="onglets">${tabs.map((t) => `<button class="${t.id === onglet ? "actif" : ""}" data-onglet="${t.id}"><span class="ic">${t.ic}</span>${t.lib}</button>`).join("")}</nav>`;
   const c = document.getElementById("contenu");
-  ({ semaine: vueSemaine, actions: vueActions, calendrier: vueCalendrier, plan: vuePlan, assemblee: vueAssemblee })[onglet](c, p);
+  ({ semaine: vueSemaine, actions: vueActions, calendrier: vueCalendrier, plan: vuePlan, assemblee: vueAssemblee, suivi: vueSuivi })[onglet](c, p);
   window.scrollTo(0, 0);
 }
 
 function ongletsDe(p) {
   const t = [];
-  if (p.type === "general") t.push({ id: "assemblee", ic: ICONES.general, lib: "Assemblée" });
+  if (p.type === "general") { t.push({ id: "assemblee", ic: ICONES.general, lib: "Assemblée" }); if (!lecture) t.push({ id: "suivi", ic: ICONES.suivi, lib: "Suivi" }); }
   else t.push({ id: "semaine", ic: ICONES.liste, lib: "Ma semaine" });
   t.push({ id: "actions", ic: ICONES.presse, lib: p.type === "general" ? "Dates clés" : "Mes actions" });
   t.push({ id: "calendrier", ic: ICONES.calendrier, lib: "Calendrier" });
@@ -163,7 +187,7 @@ function rendreChoix() {
       <h3 class="rubrique">Groupes d'action</h3>
       <div class="tuiles">${PLANS.filter((p) => p.type === "groupe").map(tuile).join("")}</div>
       <button class="revoir" data-act="presentation">${ICONES.jouer} Revoir la présentation</button>
-      <p class="pied">Vos données restent sur cet appareil. L'application fonctionne sans connexion.</p>
+      <p class="pied">Le Pasteur principal suit l'avancement de chaque plan. L'application fonctionne sans connexion.</p>
     </main>`;
 }
 
@@ -175,11 +199,11 @@ function donneesSemaine(p) {
   etat.semaines[p.id][k] = etat.semaines[p.id][k] || { taches: [], chiffres: {}, diff: "", besoin: "", prochaine: "" };
   return etat.semaines[p.id][k];
 }
-function texteRapport(p, s) {
+function texteRapport(p, s, nomEnvoye) {
   const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const titre = (p.modele[0] || "RAPPORT").split("—")[0].trim();
   const resp = (p.modele[1] || "").split(":")[0].trim() || "Responsable";
-  const nom = p.type === "groupe" ? (etat.nom || "...") : p.chef;
+  const nom = p.type === "groupe" ? (nomEnvoye ?? etat.nom) || "..." : p.chef;
   const n = p.semaine.length;
   const faites = [], non = [];
   for (let i = 0; i < n; i++) (s.taches[i] ? faites : non).push(i + 1);
@@ -200,6 +224,7 @@ function vueSemaine(c, p) {
   const nb = p.semaine.filter((_, i) => s.taches[i]).length;
   const pct = Math.round((nb / p.semaine.length) * 100);
   c.innerHTML = `
+    <p class="vu-pasteur">${ICONES.oeil}<span>Le Pasteur principal voit vos tâches, vos chiffres et vos actions. <b id="envoi-pasteur">${texteEnvoi()}</b></span></p>
     <div class="carte">
       <div class="semaine-nav">
         <button data-act="sem-prec" aria-label="Semaine précédente">‹</button>
@@ -342,6 +367,111 @@ function vueAssemblee(c) {
     <div class="choix"><h2>Départements</h2>${ligne("dep")}<h2>Groupes d'action</h2>${ligne("groupe")}</div>`;
 }
 
+// ----- Suivi : espace du Pasteur -----
+function vueSuivi(c) {
+  if (!Suivi.possible()) { c.innerHTML = `<div class="vide">Ce téléphone est trop ancien pour l'espace du Pasteur.</div>`; return; }
+  if (!Suivi.estPasteur()) {
+    c.innerHTML = `
+      <div class="carte porte">${ICONES.cadenas}
+        <h2>Espace du Pasteur principal</h2>
+        <p class="intro">Voyez ici l'avancement des 8 départements et des 4 groupes : tâches faites, chiffres, difficultés, besoins et actions de l'année.</p>
+        <form id="porte">
+          <label class="champ" for="code">Code du Pasteur</label>
+          <input class="nombre" id="code" type="password" autocomplete="off" />
+          <button class="btn vert" type="submit">Ouvrir</button>
+        </form>
+        <p class="porte-msg" id="porte-msg" role="status"></p>
+        <button class="btn clair" data-act="creer-code">Première fois : créer le code</button>
+      </div>`;
+    return;
+  }
+  const recu = Suivi.dernierRecu();
+  if (suiviPlan) return vueSuiviPlan(c, plan(suiviPlan), recu?.plans[suiviPlan]);
+  const k = cleSemaine(), l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const suivis = PLANS.filter((p) => p.type !== "general");
+  const infos = suivis.map((p) => {
+    const x = recu?.plans[p.id], s = x?.semaines[k];
+    const faites = s ? p.semaine.filter((_, i) => s.taches[i]).length : 0;
+    const act = x ? p.actions.filter((a) => ["fait", "retard"].includes(x.statuts[a.id]?.s)).length : 0;
+    return { p, x, s, faites, act, alerte: !!(s && (s.diff || s.besoin)) };
+  });
+  const actifs = infos.filter((i) => i.s).length, rapports = infos.filter((i) => i.s?.envoye).length;
+  const ligne = (i) => `
+    <button class="suivi-ligne" data-suivi="${i.p.id}">
+      <span class="sl-ic ${i.p.type}">${ICONES[i.p.id]}</span>
+      <span class="sl-txt"><b>${esc(i.p.court)}</b>
+        <span>${i.s ? `${i.faites}/${i.p.semaine.length} tâches · ${i.s.envoye ? "rapport envoyé" : "rapport pas encore envoyé"}` : i.x ? "rien cette semaine" : "rien reçu pour l'instant"}</span>
+        ${i.alerte ? `<span class="sl-alerte">${i.s.besoin ? "Besoin : " + esc(i.s.besoin) : "Difficulté : " + esc(i.s.diff)}</span>` : ""}
+        <span class="barre"><i style="width:${Math.round((i.faites / i.p.semaine.length) * 100)}%"></i></span></span>
+      <span class="sl-act"><b>${i.act}/${i.p.actions.length}</b>actions</span>
+    </button>`;
+  c.innerHTML = `
+    <div class="carte">${navSemaine(l, d)}
+      <div class="suivi-total"><div><b>${actifs}<small>/12</small></b>plans remplis</div><div><b>${rapports}<small>/12</small></b>rapports envoyés</div></div>
+      <button class="btn clair" data-act="suivi-actualiser">Actualiser</button>
+      <p class="petit" id="suivi-etat" role="status">${suiviEtat || (recu ? "Reçu le " + quandCourt(recu.quand) : "")}</p>
+    </div>
+    <h3 class="rubrique">Départements</h3>${infos.filter((i) => i.p.type === "dep").map(ligne).join("")}
+    <h3 class="rubrique">Groupes d'action</h3>${infos.filter((i) => i.p.type === "groupe").map(ligne).join("")}
+    <button class="btn clair" data-act="suivi-fermer">Verrouiller cet espace sur ce téléphone</button>`;
+  if (!recu || Date.now() - recu.quand > 60e3) actualiserSuivi();
+}
+const navSemaine = (l, d) => `<div class="semaine-nav">
+    <button data-act="sem-prec" aria-label="Semaine précédente">‹</button>
+    <div class="lib">Semaine du ${fr(l)} au ${fr(d)}</div>
+    <button data-act="sem-suiv" aria-label="Semaine suivante">›</button></div>`;
+function vueSuiviPlan(c, p, x) {
+  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const s = x?.semaines[cleSemaine()], st = x?.statuts || {};
+  const noms = Object.fromEntries(STATUTS);
+  c.innerHTML = `
+    <button class="lien-retour" data-act="suivi-retour">${ICONES.retour} Tous les plans</button>
+    <div class="carte"><h2>${esc(p.court)}</h2>
+      <p class="petit">${esc(p.type === "groupe" ? x?.nom || p.chef : p.chef)}${x ? " · dernier envoi le " + quandCourt(x.maj) : " · rien reçu pour l'instant"}</p>
+      ${navSemaine(l, d)}
+      ${s ? p.semaine.map((t, i) => `<div class="tache ${s.taches[i] ? "faite" : ""}"><div class="case ${s.taches[i] ? "coche" : ""}">${s.taches[i] ? "✓" : ""}</div><div class="txt"><span class="num">${i + 1}.</span>${esc(t)}</div></div>`).join("")
+        + `<h3>Rapport${s.envoye ? "" : " (pas encore envoyé)"}</h3><div class="apercu">${esc(texteRapport(p, s, x.nom))}</div>` : `<div class="vide">Rien n'est rempli pour cette semaine.</div>`}
+    </div>
+    <div class="carte"><h2>Actions de l'année</h2>
+      ${p.actions.map((a) => { const e = st[a.id], b = etatDate(a, e); return `<div class="sa"><div><b>${esc(a.quand)}</b><span>${esc(a.action)}</span></div>
+        <span class="badge ${e?.s ? "st-" + e.s : b ? b[0] : "conf"}">${e?.s ? noms[e.s] + (e.d ? " le " + fr(versDate(e.d)) : "") : b ? b[1] : "à venir"}</span></div>`; }).join("")}
+    </div>
+    <button class="btn vert" data-lire="${p.id}">Lire le plan complet</button>`;
+}
+async function actualiserSuivi() {
+  if (suiviEtat) return;
+  const dire = (m) => { suiviEtat = m; const e = document.getElementById("suivi-etat"); if (e && m) e.textContent = m; };
+  dire("Réception en cours…");
+  try { await Suivi.recevoir(); suiviEtat = ""; if (onglet === "suivi" && !lecture) { const y = window.scrollY; rendre(); window.scrollTo(0, y); } }
+  catch { dire("Pas de connexion. Voici les dernières données reçues."); suiviEtat = ""; }
+}
+const ERREURS = { CODE: "Ce code n'est pas le bon.", AUCUN: "Aucun code n'existe encore. Touchez « Première fois : créer le code ».", DEJA: "Le code a déjà été créé. Entrez-le ci-dessus.", RESEAU: "Pas de connexion : réessayez plus tard." };
+const messageErreur = (e) => ERREURS[e.message] || ERREURS.RESEAU;
+function creerCodePasteur() {
+  const v = document.createElement("div");
+  v.className = "voile";
+  v.innerHTML = `<form class="feuille"><h2>Créer le code du Pasteur</h2>
+    <p class="intro">Ce code ouvre le suivi de tous les plans. Choisissez au moins 8 caractères et gardez-le pour vous.</p>
+    <label class="champ" for="c1">Nouveau code</label><input class="nombre" id="c1" type="password" autocomplete="new-password" />
+    <label class="champ" for="c2">Le même code, encore une fois</label><input class="nombre" id="c2" type="password" autocomplete="new-password" />
+    <p class="porte-msg" role="status"></p>
+    <p class="petit">Notez-le en lieu sûr : un code oublié ne peut pas être retrouvé.</p>
+    <button class="btn vert" type="submit">Créer le code</button>
+    <button class="btn clair" type="button" data-x>Annuler</button></form>`;
+  const msg = v.querySelector(".porte-msg");
+  v.addEventListener("click", (e) => { if (e.target === v || e.target.closest("[data-x]")) v.remove(); });
+  v.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const a = v.querySelector("#c1").value.trim(), b = v.querySelector("#c2").value.trim();
+    if (a.length < 8) { msg.textContent = "Il faut au moins 8 caractères."; return; }
+    if (a !== b) { msg.textContent = "Les deux codes ne sont pas pareils."; return; }
+    msg.textContent = "Création en cours…";
+    try { await Suivi.creerCode(a); v.remove(); toast("Code créé"); rendre(); } catch (err) { msg.textContent = messageErreur(err); }
+  });
+  document.body.appendChild(v);
+  v.querySelector("#c1").focus();
+}
+
 // ---------- mise à jour dans l'application ----------
 async function verifierMaj(manuel = false) {
   if (!NATIF) return;
@@ -397,7 +527,7 @@ function menu() {
     <button class="item" data-m="sauvegarde">${ICONES.sauver} Sauvegarder mes données</button>
     <button class="item" data-m="restaurer">${ICONES.restaurer} Restaurer une sauvegarde</button>
     <button class="item" data-m="fermer">${ICONES.fermer} Fermer</button>
-    <p class="petit">Vos données restent sur ce téléphone. Plans 2027 · Église de Bobo-Dioulasso · Life Word Mission</p></div>`;
+    <p class="petit">Votre avancement est envoyé, chiffré, au Pasteur principal seulement. Plans 2027 · Église de Bobo-Dioulasso · Life Word Mission</p></div>`;
   v.addEventListener("click", async (e) => {
     const m = e.target.closest("[data-m]")?.dataset.m;
     if (e.target === v || m === "fermer") return v.remove();
@@ -421,11 +551,22 @@ function menu() {
 }
 
 // ---------- événements ----------
+function quitterLecture() { lecture = null; onglet = suiviPlan ? "suivi" : null; rendre(); }
+app.addEventListener("submit", async (e) => {
+  if (e.target.id !== "porte") return;
+  e.preventDefault();
+  const msg = document.getElementById("porte-msg"), code = document.getElementById("code").value;
+  if (!code.trim()) { msg.textContent = "Entrez le code."; return; }
+  msg.textContent = "Ouverture en cours…";
+  try { await Suivi.ouvrirAvecCode(code); rendre(); } catch (err) { msg.textContent = messageErreur(err); }
+});
+window.addEventListener("online", () => Suivi.programmerEnvoi(paquet, majEnvoi, 500));
 app.addEventListener("click", (e) => {
   const el = (sel) => e.target.closest(sel);
   let x;
   if ((x = el("[data-choisir]"))) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); return rendre(); }
-  if ((x = el("[data-onglet]"))) { onglet = x.dataset.onglet; return rendre(); }
+  if ((x = el("[data-onglet]"))) { suiviPlan = null; onglet = x.dataset.onglet; return rendre(); }
+  if ((x = el("[data-suivi]"))) { suiviPlan = x.dataset.suivi; return rendre(); }
   if ((x = el("[data-lire]"))) { lecture = x.dataset.lire; onglet = "plan"; return rendre(); }
   if ((x = el("[data-filtre]"))) { filtre = x.dataset.filtre; return rendre(); }
   const p = lecture ? plan(lecture) : plan(etat.monPlan);
@@ -443,7 +584,11 @@ app.addEventListener("click", (e) => {
   if (act === "menu") return menu();
   if (act === "presentation") return lancerOuverture(false);
   if (act === "maj") return installerMaj();
-  if (act === "retour") { lecture = null; onglet = null; return rendre(); }
+  if (act === "retour") return quitterLecture();
+  if (act === "suivi-retour") { suiviPlan = null; return rendre(); }
+  if (act === "suivi-actualiser") return actualiserSuivi();
+  if (act === "suivi-fermer") { Suivi.verrouiller(); return rendre(); }
+  if (act === "creer-code") return creerCodePasteur();
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
   if (act === "sem-suiv") { semaineDecal++; return rendre(); }
   if (act === "envoyer" || act === "copier") {
@@ -476,7 +621,8 @@ if (NATIF) {
     if (ouvertureActive()) return ouvertureActive().retour();
     const v = document.querySelector(".voile");
     if (v) return v.remove();
-    if (lecture) { lecture = null; onglet = null; return rendre(); }
+    if (lecture) return quitterLecture();
+    if (onglet === "suivi" && suiviPlan) { suiviPlan = null; return rendre(); }
     const p = plan(etat.monPlan);
     if (p && onglet !== ongletsDe(p)[0].id) { onglet = null; return rendre(); }
     App.exitApp();
@@ -501,6 +647,7 @@ function lancerOuverture(auLancement) {
 }
 
 rendre();
+Suivi.programmerEnvoi(paquet, majEnvoi, 3000);
 try { lancerOuverture(true); } catch { document.querySelector(".ouv")?.remove(); document.documentElement.classList.remove("ouv-fige"); barreEtat("#1A3E8C", true); }
 if (NATIF) SplashScreen.hide({ fadeOutDuration: 150 }).catch(() => {});
 // version PC / navigateur : installable comme une application, fonctionne sans connexion
