@@ -1,6 +1,6 @@
 # Plan d’action 2027 — Groupe d’action des Plus jeunes (enfants)
 
-Église de Bobo-Dioulasso · Responsable : à nommer en janvier · Rattaché au DDSEF (KOEVI Cécile)
+Église de Bobo-Dioulasso · Responsable : KOEVI Odette · Rattaché au DDSEF (KOEVI Cécile)
 
 Le groupe des Plus jeunes enseigne aux enfants la Parole et le salut de l’âme, chaque dimanche, dans un cadre joyeux et sûr. Les enfants ramènent souvent leurs parents à l’église.
 

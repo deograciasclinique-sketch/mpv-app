@@ -1,6 +1,6 @@
 # Plan d’action 2027 — Groupe d’action des Hommes
 
-Église de Bobo-Dioulasso · Responsable : à nommer en janvier · Rattaché au DDSEF (KOEVI Cécile)
+Église de Bobo-Dioulasso · Responsable : Armel DOTEH · Rattaché au DDSEF (KOEVI Cécile)
 
 Le groupe des Hommes aide chaque frère à être un pilier de l’assemblée : un mari et un père exemplaire, et un témoin du salut de l’âme dans son travail et son quartier.
 

@@ -1,6 +1,6 @@
 # Plan d’action 2027 — Groupe d’action des Femmes
 
-Église de Bobo-Dioulasso · Responsable : à nommer en janvier · Rattaché au DDSEF (KOEVI Cécile)
+Église de Bobo-Dioulasso · Responsable : AGAMAH Deo Gracias · Rattaché au DDSEF (KOEVI Cécile)
 
 Le groupe des Femmes fortifie chaque sœur dans sa foi, son foyer et l’éducation de ses enfants, et porte le salut de l’âme auprès des amies, des voisines et au marché.
 

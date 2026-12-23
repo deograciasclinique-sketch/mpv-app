@@ -156,7 +156,7 @@ function rendre() {
   if (!p) return rendreChoix();
   const tabs = ongletsDe(p);
   if (!tabs.find((t) => t.id === onglet) && !(onglet === "confier" && p.type !== "general" && !lecture)) onglet = tabs[0].id;
-  const chef = !lecture && estAdjoint() ? "Adjoint : " + etat.nom : p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
+  const chef = !lecture && estAdjoint() ? "Adjoint : " + etat.nom : p.chef;
   app.innerHTML = `
     <header class="entete">
       ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">${ICONES.retour}</button>` : `<img class="logo" src="logo.png" alt="" />`}
@@ -237,7 +237,7 @@ function texteRapport(p, s, recu) {
   const titre = (p.modele[0] || "RAPPORT").split("—")[0].trim();
   const resp = (p.modele[1] || "").split(":")[0].trim() || "Responsable";
   const moiAdjoint = !recu && estAdjoint();
-  const nom = p.type === "groupe" ? (recu ? recu.nom : moiAdjoint ? "" : etat.nom) || "..." : p.chef;
+  const nom = p.chef;
   const adjoint = recu ? recu.adjoint : moiAdjoint ? etat.nom : adjointDe(p.id)?.nom;
   const n = p.semaine.length;
   const faites = [], non = [];
@@ -453,7 +453,7 @@ function texteEvaluation(p) {
     const s = st[a.id];
     return `- ${a.quand} : ${a.action} → ${s?.s ? noms[s.s] + (s.d ? " le " + fr(versDate(s.d)) : "") : "pas encore fait"}`;
   });
-  return [`ÉVALUATION — ${p.court} — ${t === 1 ? "1er" : t + "e"} trimestre 2027`, `Responsable : ${p.type === "groupe" ? (estAdjoint() ? "" : etat.nom) || "..." : p.chef}${estAdjoint() ? ` / rempli par l'adjoint : ${etat.nom}` : ""}`,
+  return [`ÉVALUATION — ${p.court} — ${t === 1 ? "1er" : t + "e"} trimestre 2027`, `Responsable : ${p.chef}${estAdjoint() ? ` / rempli par l'adjoint : ${etat.nom}` : ""}`,
     `Taux de réalisation : ${r.faites}/${r.total} (${r.pct} %)`, "", ...lignes].join("\n");
 }
 
@@ -620,7 +620,7 @@ const confRecues = (recu) => (recu?.confidences || []).flatMap((c) => c.liste.ma
   .sort((a, b) => ["nouveau", "cours", "resolu"].indexOf(etatDe(a.r)) - ["nouveau", "cours", "resolu"].indexOf(etatDe(b.r)) || b.x.date.localeCompare(a.x.date));
 function deQui(c) {
   const p = plan(c.de); if (!p) return c.nom || "Responsable";
-  return `${c.role === "adjoint" ? (c.nom || "Adjoint") + ", adjoint" : p.type === "dep" ? p.chef : c.nom || p.chef} (${p.court})`;
+  return `${c.role === "adjoint" ? (c.nom || "Adjoint") + ", adjoint" : p.chef} (${p.court})`;
 }
 function vuePlaintes(c, recu) {
   const l = confRecues(recu);
@@ -699,7 +699,7 @@ function vueSuiviPlan(c, p, x) {
   c.innerHTML = `
     <button class="lien-retour" data-act="suivi-retour">${ICONES.retour} Tous les plans</button>
     <div class="carte"><h2>${esc(p.court)}</h2>
-      <p class="petit">${esc(p.type === "groupe" ? x?.nom || p.chef : p.chef)}${x?.adjoint ? " · adjoint : " + esc(x.adjoint) : ""}${x ? " · dernier envoi le " + quandCourt(x.maj) : " · rien reçu pour l'instant"}</p>
+      <p class="petit">${esc(p.chef)}${x?.adjoint ? " · adjoint : " + esc(x.adjoint) : ""}${x ? " · dernier envoi le " + quandCourt(x.maj) : " · rien reçu pour l'instant"}</p>
       ${navSemaine(l, d)}
       ${s ? p.semaine.map((t, i) => `<div class="tache ${s.taches[i] ? "faite" : ""}"><div class="case ${s.taches[i] ? "coche" : ""}">${s.taches[i] ? "✓" : ""}</div><div class="txt"><span class="num">${i + 1}.</span>${esc(t)}</div></div>`).join("")
         + `<h3>Rapport${s.envoye ? "" : " (pas encore envoyé)"}</h3><div class="apercu">${esc(texteRapport(p, s, x))}</div>` : `<div class="vide">Rien n'est rempli pour cette semaine.</div>`}

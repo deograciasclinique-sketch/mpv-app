@@ -1,6 +1,6 @@
 # Plan d’action 2027 — Groupe d’action des Jeunes
 
-Église de Bobo-Dioulasso · Responsable : à nommer en janvier · Rattaché au DDSEF (KOEVI Cécile)
+Église de Bobo-Dioulasso · Responsable : Marc TOHOUNKON · Rattaché au DDSEF (KOEVI Cécile)
 
 Le groupe des Jeunes forme la relève de l’assemblée : des jeunes sauvés, sérieux dans leurs études et leur travail, qui annoncent le salut de l’âme à leurs camarades.
 

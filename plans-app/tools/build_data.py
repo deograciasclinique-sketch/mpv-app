@@ -27,10 +27,10 @@ PLANS = [
     ("ddsef", "06-ddsef.md", "dep", "Socioéconomique et Famille", "KOEVI Cécile"),
     ("dpli", "07-dpli.md", "dep", "Patrimoine et Logistique", "Géraud SEFA O."),
     ("dajr", "08-dajr.md", "dep", "Affaires Juridiques", "Armel DOTEH"),
-    ("hommes", "11-hommes.md", "groupe", "Groupe des Hommes", "Responsable à nommer"),
-    ("femmes", "12-femmes.md", "groupe", "Groupe des Femmes", "Responsable à nommer"),
-    ("jeunes", "13-jeunes.md", "groupe", "Groupe des Jeunes", "Responsable à nommer"),
-    ("plusjeunes", "14-plusjeunes.md", "groupe", "Groupe des Plus jeunes (enfants)", "Responsable à nommer"),
+    ("hommes", "11-hommes.md", "groupe", "Groupe des Hommes", "Armel DOTEH"),
+    ("femmes", "12-femmes.md", "groupe", "Groupe des Femmes", "AGAMAH Deo Gracias"),
+    ("jeunes", "13-jeunes.md", "groupe", "Groupe des Jeunes", "Marc TOHOUNKON"),
+    ("plusjeunes", "14-plusjeunes.md", "groupe", "Groupe des Plus jeunes (enfants)", "KOEVI Odette"),
 ]
 
 
