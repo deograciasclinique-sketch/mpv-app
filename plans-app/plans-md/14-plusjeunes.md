@@ -11,7 +11,7 @@ Le groupe des Plus jeunes enseigne aux enfants la Parole et le salut de l’âme
 3. Appeler les parents d’un enfant absent le dimanche précédent.
 4. Conduire l’école du dimanche avec au moins deux moniteurs.
 
-## Mon rapport du dimanche matin (avant 7h30, au chef du DDSEF)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT GROUPE DES PLUS JEUNES — semaine du ... au ...

@@ -12,7 +12,7 @@ Le DMF porte l’objectif central de 2027 : que chaque sauvé gagne des âmes, e
 4. Faire le point avec les binômes qui visitent les frères et sœurs partis.
 5. Avancer la préparation du prochain séminaire biblique (thème, prédicateurs, invitations).
 
-## Mon rapport du dimanche matin (avant 8h00)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT DMF — semaine du ... au ...

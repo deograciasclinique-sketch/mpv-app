@@ -22,6 +22,7 @@ const LIEN_APK = "https://github.com/deograciasclinique-sketch/mpv-app/releases"
 
 // ---------- état ----------
 let etat = charger();
+for (const p of Object.values(etat.semaines)) for (const k of Object.keys(p)) { const n = Suivi.debutDeSemaine(k); if (n !== k) { if (!p[n]) p[n] = p[k]; delete p[k]; } }
 let onglet = null;
 let semaineDecal = 0; // 0 = semaine en cours, -1 = semaine précédente…
 let filtre = "tous";
@@ -47,7 +48,7 @@ const reglages = () => ({ taches: true, eglise: true, rapport: true, role: true,
 function alertesPrevues() {
   const id = etat.monPlan;
   if (!id) return [];
-  return Alertes.prevues({ plans: PLANS, id, perso: persoDe(id), reglages: reglages(), rapportEnvoye: (lundiIso) => !!etat.semaines[id]?.[lundiIso]?.envoye });
+  return Alertes.prevues({ plans: PLANS, id, perso: persoDe(id), reglages: reglages(), rapportEnvoye: (debutIso) => !!etat.semaines[id]?.[debutIso]?.envoye });
 }
 let attenteAlertes = 0, alertesOk = true;
 function replanifier() {
@@ -85,7 +86,9 @@ function texteEnvoi() {
   const e = Suivi.dernierEnvoi(etat.monPlan);
   return e ? `Reçu par le Pasteur principal le ${quandCourt(e.quand)}.` : "Envoyé au Pasteur dès que vous remplissez et que vous avez une connexion.";
 }
-function majEnvoi() { const x = document.getElementById("envoi-pasteur"); if (x) x.textContent = texteEnvoi(); }
+function majEnvoi() { const x = document.getElementById("envoi-pasteur"); if (x) x.textContent = texteEnvoi();
+  const e = document.getElementById("etat-rapport"), p = plan(etat.monPlan); if (e && p) e.textContent = etatRapport(p, donneesSemaine(p));
+}
 // responsable ou adjoint : chacun remplit le plan sur son téléphone, le Pasteur voit les deux réunis
 const estAdjoint = () => etat.role === "adjoint" && etat.monPlan !== "general";
 const adjointDe = (id) => (etat.adjoints || {})[id] || null;
@@ -99,12 +102,13 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
 const versDate = (s) => { const [a, m, j] = s.split("-").map(Number); return new Date(a, m - 1, j); };
 const aujourdhui = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const fr = (d, annee = false) => `${d.getDate()} ${MOIS[d.getMonth()]}${annee ? " " + d.getFullYear() : ""}`;
-function lundi(decal = 0) {
+function debutSemaine(decal = 0) {
   const d = aujourdhui();
-  const j = (d.getDay() + 6) % 7; // lundi = 0
-  d.setDate(d.getDate() - j + decal * 7);
+  d.setDate(d.getDate() - d.getDay() + decal * 7); // la semaine va du dimanche au samedi
   return d;
 }
+// heure limite du rapport : samedi 22h00
+function limite(debut) { const d = new Date(debut); d.setDate(d.getDate() + 6); d.setHours(22, 0, 0, 0); return d; }
 function trimestre(a) {
   if (a.recurrent || !a.debut) return 0;
   const d = versDate(a.debut);
@@ -225,7 +229,7 @@ function rendreChoix() {
 }
 
 // ----- Ma semaine -----
-function cleSemaine() { return iso(lundi(semaineDecal)); }
+function cleSemaine() { return iso(debutSemaine(semaineDecal)); }
 function donneesSemaine(p) {
   etat.semaines[p.id] = etat.semaines[p.id] || {};
   const k = cleSemaine();
@@ -233,7 +237,7 @@ function donneesSemaine(p) {
   return etat.semaines[p.id][k];
 }
 function texteRapport(p, s, recu) {
-  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const titre = (p.modele[0] || "RAPPORT").split("—")[0].trim();
   const resp = (p.modele[1] || "").split(":")[0].trim() || "Responsable";
   const moiAdjoint = !recu && estAdjoint();
@@ -253,12 +257,22 @@ function texteRapport(p, s, recu) {
     `5. Semaine prochaine : ${s.prochaine || "..."}`,
   ].join("\n");
 }
+function etatRapport(p, s) {
+  if (!s.envoye) return "";
+  const retard = s.envoye > limite(debutSemaine(semaineDecal)).getTime() ? " (après 22h00)" : "";
+  return Suivi.rapportRecu(p.id, cleSemaine()) === s.envoye
+    ? `✓ Reçu par le Pasteur, envoyé le ${quandCourt(s.envoye)}${retard}`
+    : "Rapport prêt. Il partira dès que le téléphone aura une connexion.";
+}
 function vueSemaine(c, p) {
   const s = donneesSemaine(p);
-  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const nb = p.semaine.filter((_, i) => s.taches[i]).length;
   const pct = Math.round((nb / p.semaine.length) * 100);
+  const passee = etat.semaines[p.id]?.[iso(debutSemaine(-1))];
+  const oubli = semaineDecal === 0 && passee && !passee.envoye && (passee.taches.some(Boolean) || Object.values(passee.chiffres).some((v) => v !== ""));
   c.innerHTML = `
+    ${oubli ? `<button class="adjoint alerte" data-act="sem-prec">${ICONES.liste}<span><b>Rapport de la semaine passée non envoyé</b>Ouvrir pour l'envoyer maintenant</span></button>` : ""}
     <p class="vu-pasteur">${ICONES.oeil}<span>Le Pasteur principal voit vos tâches, vos chiffres et vos actions. <b id="envoi-pasteur">${texteEnvoi()}</b></span></p>
     ${estAdjoint() ? "" : `<button class="adjoint" data-act="adjoint">${ICONES.adjoint}<span>${adjointDe(p.id) ? `<b>Adjoint : ${esc(adjointDe(p.id).nom)}</b>Modifier ou inviter` : `<b>Choisir mon adjoint</b>Il vous aide et vous remplace en cas d'absence`}</span></button>`}
     <div class="carte">
@@ -280,8 +294,8 @@ function vueSemaine(c, p) {
         </div>`).join("")}
     </div>
     <button class="adjoint" data-act="confier">${ICONES.confier}<span><b>Confier un problème au Pasteur</b>${resumeConfidences()}</span></button>
-    <div class="carte"><h2>${esc(p.rapportTitre || "Mon rapport du dimanche")}</h2>
-      <p class="petit">Remplissez les chiffres de la semaine, puis envoyez le rapport dimanche matin.</p>
+    <div class="carte"><h2>${esc("Mon rapport de la semaine")}</h2>
+      <p class="petit">Remplissez les chiffres de la semaine, puis envoyez le rapport ici <b>chaque samedi avant 22h00</b>. Le Pasteur principal le reçoit dans son espace.</p>
       <div class="grille2">
         ${p.chiffres.map((ch) => `<div><label class="champ">${esc(ch)}</label><input class="nombre" inputmode="numeric" data-chiffre="${esc(ch)}" value="${esc(s.chiffres[ch] ?? "")}" /></div>`).join("")}
       </div>
@@ -290,16 +304,16 @@ function vueSemaine(c, p) {
       <label class="champ">Semaine prochaine</label><textarea data-champ="prochaine" placeholder="Ce qui est prévu">${esc(s.prochaine)}</textarea>
       <h3>Aperçu du rapport</h3>
       <div class="apercu" id="apercu">${esc(texteRapport(p, s))}</div>
-      <button class="btn wa" data-act="envoyer">Envoyer le rapport (WhatsApp)</button>
-      <button class="btn clair" data-act="copier">Copier le texte</button>
-      ${s.envoye ? `<div class="envoye">✓ Rapport envoyé le ${fr(new Date(s.envoye), true)}</div>` : ""}
-      ${p.rapportNote ? `<p class="petit" style="margin-top:10px">${esc(p.rapportNote)}</p>` : ""}
+      ${s.envoye ? "" : `<button class="btn wa" data-act="envoyer">Envoyer mon rapport au Pasteur</button>`}
+      <div class="envoye" id="etat-rapport" role="status">${etatRapport(p, s)}</div>
+      <button class="btn clair" data-act="wa">Partager aussi sur WhatsApp</button>
+      ${p.rapportNote && p.id === "ddsef" ? `<p class="petit" style="margin-top:10px">${esc(p.rapportNote)}</p>` : ""}
     </div>`;
 }
 
 // ----- Mon rôle selon le document cadre -----
 function carteRole(p) {
-  return `<button class="role" data-role="${p.id}">${ICONES.role}<span><small>${p.type === "general" ? "Rôle du Pasteur principal" : "Mon rôle"}, rappel de la semaine</small><b>${esc(pointDeLaSemaine(p.id, lundi(0)))}</b>Voir tout le rôle</span></button>`;
+  return `<button class="role" data-role="${p.id}">${ICONES.role}<span><small>${p.type === "general" ? "Rôle du Pasteur principal" : "Mon rôle"}, rappel de la semaine</small><b>${esc(pointDeLaSemaine(p.id, debutSemaine(0)))}</b>Voir tout le rôle</span></button>`;
 }
 function voirRole(id) {
   const p = plan(id), r = ROLES[id];
@@ -378,7 +392,7 @@ async function activerAlertes() {
 }
 function reglerAlertes() {
   const r = reglages();
-  const cases = [["taches", "Mes tâches programmées"], ["eglise", "Activités de l'église et de mon plan (3 jours avant et la veille, à 18h)"], ["rapport", "Rapport du dimanche matin"], ["role", "Rappel de mon rôle, chaque lundi à 7h"]].filter(([k]) => k !== "rapport" || etat.monPlan !== "general");
+  const cases = [["taches", "Mes tâches programmées"], ["eglise", "Activités de l'église et de mon plan (3 jours avant et la veille, à 18h)"], ["rapport", etat.monPlan === "general" ? "Rapports reçus, le samedi à 22h" : "Rapport de la semaine, le samedi à 18h et à 21h"], ["role", "Rappel de mon rôle, chaque lundi à 7h"]];
   const prochaines = alertesPrevues().slice(0, 6);
   const v = feuille(`<h2>Mes alertes</h2>
     ${cases.map(([k, lib]) => `<label class="choix-alerte"><input type="checkbox" name="${k}" ${r[k] ? "checked" : ""} /><span>${lib}</span></label>`).join("")}
@@ -503,8 +517,8 @@ function vueAssemblee(c) {
       <p class="petit">Objectif proposé : 15 sauvés fidèles en mars, 20 en juin, 30 en septembre, 40 en décembre.</p>
       ${prochain ? `<h3>Prochaine date clé</h3><div class="evt"><div class="jour"><b>${versDate(prochain.debut).getDate()}</b><span>${MOIS[versDate(prochain.debut).getMonth()]}</span></div><div class="txt">${esc(prochain.action)}<div class="src">${esc(prochain.quand)}</div></div></div>` : ""}
     </div>
-    <div class="carte"><h2>Le rapport du dimanche</h2>
-      <p class="intro">Chaque chef envoie son rapport avant <b>8h00</b> dans le groupe WhatsApp des responsables. Les groupes d'action l'envoient au chef du DDSEF avant 7h30. Après le culte : 10 minutes de point avec le Pasteur principal.</p></div>
+    <div class="carte"><h2>Le rapport de la semaine</h2>
+      <p class="intro">Chaque responsable envoie son rapport dans l'application, <b>le samedi avant 22h00</b>. Le Pasteur principal le lit dans « Suivi », « Rapports reçus ». Le dimanche après le culte : 10 minutes de point ensemble.</p></div>
     <div class="choix"><h2>Départements</h2>${ligne("dep")}<h2>Groupes d'action</h2>${ligne("groupe")}</div>`;
 }
 
@@ -607,7 +621,7 @@ function deposer(id) {
   if (!id) v.querySelector("#ct").focus();
 }
 async function chercherReponses() {
-  if (!confidences().length || Suivi.estPasteur()) return;
+  if (!confidences().length || !Suivi.dernierEnvoi("c")) return;
   try {
     const r = await Suivi.lireReponses();
     if (!r || JSON.stringify(r) === JSON.stringify(etat.reponses || {})) return;
@@ -616,6 +630,33 @@ async function chercherReponses() {
   } catch { /* hors connexion */ }
 }
 // côté Pasteur
+const lus = () => etat.rapportsLus || {};
+function vueRapports(c, recu) {
+  const k = cleSemaine(), l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const fin = limite(l), passe = Date.now() > fin;
+  const tous = PLANS.filter((p) => p.type !== "general").map((p) => ({ p, x: recu?.plans[p.id], s: recu?.plans[p.id]?.semaines[k] }));
+  const recus = tous.filter((i) => i.s?.envoye).sort((x, y) => y.s.envoye - x.s.envoye), manquants = tous.filter((i) => !i.s?.envoye);
+  c.innerHTML = `
+    <button class="lien-retour" data-act="suivi-retour">${ICONES.retour} Tous les plans</button>
+    <div class="carte"><h2>Rapports reçus</h2>${navSemaine(l, d)}
+      <div class="suivi-total"><div><b>${recus.length}<small>/12</small></b>reçus</div><div><b>${manquants.length}</b>${passe ? "manquants" : "attendus samedi 22h00"}</div></div>
+      <button class="btn clair" data-act="suivi-actualiser">Actualiser</button>
+      <p class="petit" id="suivi-etat" role="status">${suiviEtat || (recu ? "Mis à jour le " + quandCourt(recu.quand) : "")}</p></div>
+    ${recus.map(({ p, x, s }) => `<div class="carte conf"><div class="conf-haut"><b>${esc(p.court)}</b><span class="badge ${s.envoye > fin.getTime() ? "et-cours" : "et-resolu"}">${s.envoye > fin.getTime() ? "En retard" : "À l'heure"}</span></div>
+      <p class="petit">${esc(p.chef)}, envoyé le ${quandCourt(s.envoye)}${lus()[p.id + k] ? "" : " · <b>nouveau</b>"}</p>
+      <div class="apercu">${esc(texteRapport(p, s, x))}</div></div>`).join("")}
+    ${recus.length ? `<button class="btn vert" data-act="synthese">Partager la synthèse des rapports</button>` : ""}
+    ${manquants.length ? `<h3 class="rubrique">${passe ? "Pas encore reçus" : "Attendus avant samedi 22h00"}</h3><div class="carte manquants">${manquants.map(({ p }) => `<div><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></div>`).join("")}
+      <button class="btn clair" data-act="rappel-rapports">Envoyer un rappel sur WhatsApp</button></div>` : ""}`;
+  if (recus.some(({ p }) => !lus()[p.id + k])) { etat.rapportsLus = { ...lus(), ...Object.fromEntries(recus.map(({ p, s }) => [p.id + k, s.envoye])) }; try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {} }
+}
+function partagerRapports(rappel) {
+  const recu = Suivi.dernierRecu(), k = cleSemaine(), l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const tous = PLANS.filter((p) => p.type !== "general"), s = (p) => recu?.plans[p.id]?.semaines[k];
+  const non = tous.filter((p) => !s(p)?.envoye).map((p) => `- ${p.court} : ${p.chef}`).join("\n");
+  if (rappel) return partager(`Bonjour à tous. Merci d'envoyer votre rapport de la semaine du ${fr(l)} au ${fr(d)} dans l'application Plans 2027 Bobo. L'heure limite est le samedi à 22h00.\n\nRapports attendus :\n${non}\n\nQue Dieu vous bénisse.`);
+  partager(`SYNTHÈSE DES RAPPORTS, semaine du ${fr(l)} au ${fr(d, true)}\nÉglise de Bobo-Dioulasso\n\n${tous.filter((p) => s(p)?.envoye).map((p) => texteRapport(p, s(p), recu.plans[p.id])).join("\n\n")}${non ? "\n\nNon reçus :\n" + non : ""}`);
+}
 const confRecues = (recu) => (recu?.confidences || []).flatMap((c) => c.liste.map((x) => ({ c, x, r: (recu.reponses?.[c.appareil] || {})[x.id] })))
   .sort((a, b) => ["nouveau", "cours", "resolu"].indexOf(etatDe(a.r)) - ["nouveau", "cours", "resolu"].indexOf(etatDe(b.r)) || b.x.date.localeCompare(a.x.date));
 function deQui(c) {
@@ -654,9 +695,10 @@ function vueSuivi(c) {
     return;
   }
   const recu = Suivi.dernierRecu();
+  if (suiviPlan === "@rapports") return vueRapports(c, recu);
   if (suiviPlan === "@plaintes") return vuePlaintes(c, recu);
   if (suiviPlan) return vueSuiviPlan(c, plan(suiviPlan), recu?.plans[suiviPlan]);
-  const k = cleSemaine(), l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const k = cleSemaine(), l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const suivis = PLANS.filter((p) => p.type !== "general");
   const infos = suivis.map((p) => {
     const x = recu?.plans[p.id], s = x?.semaines[k];
@@ -664,6 +706,7 @@ function vueSuivi(c) {
     const act = x ? p.actions.filter((a) => ["fait", "retard"].includes(x.statuts[a.id]?.s)).length : 0;
     return { p, x, s, faites, act, alerte: !!(s && (s.diff || s.besoin)) };
   });
+  const nouveaux = suivis.reduce((n, p) => n + Object.entries(recu?.plans[p.id]?.semaines || {}).filter(([k2, s]) => s.envoye && !lus()[p.id + k2]).length, 0);
   const aTraiter = confRecues(recu).filter((q) => etatDe(q.r) === "nouveau").length;
   const actifs = infos.filter((i) => i.s).length, rapports = infos.filter((i) => i.s?.envoye).length;
   const ligne = (i) => `
@@ -682,6 +725,7 @@ function vueSuivi(c) {
       <button class="btn clair" data-act="suivi-actualiser">Actualiser</button>
       <p class="petit" id="suivi-etat" role="status">${suiviEtat || (recu ? "Reçu le " + quandCourt(recu.quand) : "")}</p>
     </div>
+    <button class="reception" data-suivi="@rapports">${ICONES.boite}<span><b>Rapports reçus</b>${nouveaux ? `${nouveaux} nouveau${nouveaux > 1 ? "x" : ""} à lire` : "Envoyés chaque samedi avant 22h00"}</span></button>
     <button class="adjoint ${aTraiter ? "alerte" : ""}" data-suivi="@plaintes">${ICONES.confier}<span><b>Plaintes et mésententes</b>${aTraiter ? `${aTraiter} à traiter` : confRecues(recu).length ? "Rien de nouveau à traiter" : "Aucun problème déposé"}</span></button>
     <h3 class="rubrique">Départements</h3>${infos.filter((i) => i.p.type === "dep").map(ligne).join("")}
     <h3 class="rubrique">Groupes d'action</h3>${infos.filter((i) => i.p.type === "groupe").map(ligne).join("")}
@@ -693,7 +737,7 @@ const navSemaine = (l, d) => `<div class="semaine-nav">
     <div class="lib">Semaine du ${fr(l)} au ${fr(d)}</div>
     <button data-act="sem-suiv" aria-label="Semaine suivante">›</button></div>`;
 function vueSuiviPlan(c, p, x) {
-  const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
+  const l = debutSemaine(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const s = x?.semaines[cleSemaine()], st = x?.statuts || {};
   const noms = Object.fromEntries(STATUTS);
   c.innerHTML = `
@@ -858,7 +902,8 @@ app.addEventListener("click", (e) => {
   if ((x = el("[data-choisir]")) && x.dataset.choisir !== "general") return choisirRole(x.dataset.choisir);
   if (x) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); rendre(); return voirRole("general"); }
   if ((x = el("[data-onglet]"))) { suiviPlan = null; onglet = x.dataset.onglet; return rendre(); }
-  if ((x = el("[data-suivi]"))) { suiviPlan = x.dataset.suivi; return rendre(); }
+  if ((x = el("[data-suivi]"))) { suiviPlan = x.dataset.suivi;
+    if (suiviPlan === "@rapports") { const k0 = iso(debutSemaine(0)), r0 = Suivi.dernierRecu()?.plans || {}; semaineDecal = new Date().getDay() === 6 || Object.values(r0).some((q) => q.semaines[k0]?.envoye) ? 0 : -1; } return rendre(); }
   if ((x = el("[data-lire]"))) { lecture = x.dataset.lire; onglet = "plan"; return rendre(); }
   if ((x = el("[data-filtre]"))) { filtre = x.dataset.filtre; return rendre(); }
   const p = lecture ? plan(lecture) : plan(etat.monPlan);
@@ -877,7 +922,9 @@ app.addEventListener("click", (e) => {
   if (act === "presentation") return lancerOuverture(false);
   if (act === "maj") return installerMaj();
   if (act === "retour") return quitterLecture();
-  if (act === "suivi-retour") { suiviPlan = null; return rendre(); }
+  if (act === "synthese") return partagerRapports(false);
+  if (act === "rappel-rapports") return partagerRapports(true);
+  if (act === "suivi-retour") { semaineDecal = 0; suiviPlan = null; return rendre(); }
   if (act === "suivi-actualiser") return actualiserSuivi();
   if (act === "suivi-fermer") { Suivi.verrouiller(); return rendre(); }
   if (act === "creer-code") return creerCodePasteur();
@@ -893,10 +940,9 @@ app.addEventListener("click", (e) => {
   if ((x = el("[data-perso]"))) return editerTache(x.dataset.perso);
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
   if (act === "sem-suiv") { semaineDecal++; return rendre(); }
-  if (act === "envoyer" || act === "copier") {
-    const s = donneesSemaine(p), t = texteRapport(p, s);
-    if (act === "copier") return copier(t);
-    s.envoye = Date.now(); sauver(); partager(t);
+  if (act === "wa") return partager(texteRapport(p, donneesSemaine(p)));
+  if (act === "envoyer") {
+    donneesSemaine(p).envoye = Date.now(); sauver(); Suivi.programmerEnvoi(paquets, majEnvoi, 100);
     const y = window.scrollY; rendre(); window.scrollTo(0, y); return;
   }
   if (act === "partager-eval") return partager(texteEvaluation(p));
@@ -933,7 +979,7 @@ if (NATIF) {
 
 // ---------- ouverture ----------
 // Animation du logo à chaque lancement ; présentation la première fois, puis depuis le menu.
-const PRESENTATION = 1; // à augmenter pour montrer une nouvelle présentation à tous
+const PRESENTATION = 2; // à augmenter pour montrer une nouvelle présentation à tous
 function barreEtat(couleur, sombre) {
   if (!NATIF) return;
   StatusBar.setBackgroundColor({ color: couleur }).catch(() => {});

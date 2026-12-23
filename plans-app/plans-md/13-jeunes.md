@@ -11,7 +11,7 @@ Le groupe des Jeunes forme la relève de l’assemblée : des jeunes sauvés, s�
 3. Inviter un camarade à une activité des jeunes ou à un séminaire biblique.
 4. Préparer l’activité du mois (rencontre, sport ou entraide pour les études).
 
-## Mon rapport du dimanche matin (avant 7h30, au chef du DDSEF)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT GROUPE DES JEUNES — semaine du ... au ...

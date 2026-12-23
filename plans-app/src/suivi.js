@@ -59,6 +59,17 @@ async function lireCoffre() {
   return JSON.parse((await r.json()).fields.value.stringValue);
 }
 
+// La semaine du rapport va du dimanche au samedi. Les versions 1.9 et 1.10 la rangeaient au lundi : on recule d'un jour.
+export function debutDeSemaine(k) {
+  const [y, m, j] = k.split("-").map(Number), d = new Date(y, m - 1, j);
+  d.setDate(d.getDate() - d.getDay());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+// ce que le Pasteur a déjà reçu de ce rapport (heure d'envoi de la semaine k)
+export function rapportRecu(id, k) {
+  try { return JSON.parse(loc.envoye[id].contenu).semaines[k]?.envoye || null; } catch { return null; }
+}
+
 // ---------- côté Pasteur ----------
 export const estPasteur = () => !!loc.prv;
 export async function codeExiste() { return !!(await lireCoffre()); }
@@ -140,6 +151,7 @@ export async function recevoir() {
   for (const d of await lister("/items")) {
       try {
         const x = await dechiffrer(privee, d.fields.value.stringValue);
+        if (x?.semaines) x.semaines = Object.fromEntries(Object.entries(x.semaines).map(([k, v]) => [debutDeSemaine(k), v]));
         if (x?.plan === "c") { if (x.liste.length) confidences.push(x); continue; }
         // plusieurs téléphones pour un même rôle : on garde le plus récent
         const role = x.role === "adjoint" ? "adjoint" : "chef", e = (envois[x.plan] = envois[x.plan] || {});
@@ -163,7 +175,6 @@ export function programmerEnvoi(lirePaquet, apres, delai = 4000) {
   attente = setTimeout(() => envoyer(lirePaquet, apres), delai);
 }
 async function envoyer(lirePaquet, apres) {
-  if (estPasteur()) return;
   if (enCours) return programmerEnvoi(lirePaquet, apres);
   enCours = true;
   try {

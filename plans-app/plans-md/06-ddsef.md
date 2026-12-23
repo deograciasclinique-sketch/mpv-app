@@ -12,7 +12,7 @@ Le DDSEF fait vivre les groupes d’action Hommes, Femmes, Jeunes et Plus jeunes
 4. Suivre la caisse d’entraide et les demandes d’aide.
 5. Avancer le projet économique de l’assemblée (étude, puis lancement).
 
-## Mon rapport du dimanche matin (avant 8h00)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT SOCIOÉCONOMIQUE ET FAMILLE — semaine du ... au ...
@@ -24,7 +24,7 @@ Chef : KOEVI Cécile
 5. Semaine prochaine : ...
 ```
 
-Les responsables des quatre groupes d’action envoient leur propre rapport au chef du DDSEF avant 7h30 ; il est résumé en une ligne par groupe dans ce rapport. Chaque groupe a son plan dans l’onglet « Plans des groupes d’action ».
+Les responsables des quatre groupes d’action envoient leur propre rapport dans l’application, à la même heure ; le chef du DDSEF fait le point avec eux avant d’envoyer le sien. Chaque groupe a son plan dans l’onglet « Plans des groupes d’action ».
 
 ## Rôle dans les deux priorités 2027
 

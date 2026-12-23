@@ -267,3 +267,9 @@ input[type=date].nombre, input[type=time].nombre { min-height: 48px; font-size: 
 .radios span { display: block; border: 1.5px solid var(--ligne); border-radius: 22px; padding: 10px 14px; font-size: 14.5px; background: #fff; }
 .radios input:checked + span { background: var(--vert); border-color: var(--vert); color: #fff; } .radios input:focus-visible + span { outline: 3px solid var(--vert2); outline-offset: 2px; }
 label.champ textarea { font-weight: 400; margin-top: 4px; }
+
+/* ===== Rapports reçus ===== */
+.reception { width: 100%; display: flex; align-items: center; gap: 13px; text-align: left; border: 0; border-radius: 16px; background: var(--vert); color: rgba(255,255,255,.92); padding: 16px; margin-bottom: 10px; font-size: 14px; }
+.reception svg { width: 30px; height: 30px; flex: none; color: #fff; } .reception b { display: block; font-size: 17px; color: #fff; }
+.manquants > div { padding: 9px 0; border-bottom: 1px solid var(--pale); font-size: 13.5px; color: #4D5870; } .manquants b { display: block; font-size: 15px; color: var(--texte); }
+.envoye:empty { display: none; }

@@ -66,11 +66,14 @@ export function prevues({ plans, id, perso, reglages, rapportEnvoye, maintenant 
     const j = versDate(x.jour);
     for (const n of [3, 1]) l.push({ quand: a(plusJours(j, -n), 18), titre: `${x.source} : ${dansJours(n)}`, texte: x.titre, onglet: "calendrier" });
   }
-  if (reglages.rapport && p && p.type !== "general") {
-    const groupe = p.type === "groupe", d = new Date(maintenant); d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  if (reglages.rapport && p) { // rapport à envoyer chaque samedi avant 22h00
+    const d = new Date(maintenant); d.setDate(d.getDate() + (6 - d.getDay()));
     for (let i = 0; i < 26; i++) {
-      const dim = plusJours(d, i * 7);
-      if (!rapportEnvoye(iso(plusJours(dim, -6)))) l.push({ quand: a(dim, groupe ? 6 : 7, groupe ? 30 : 0), titre: "Rapport du dimanche", texte: `Envoyez votre rapport avant ${groupe ? "7h30" : "8h00"}.`, onglet: "semaine" });
+      const sam = plusJours(d, i * 7);
+      if (p.type === "general") { l.push({ quand: a(sam, 22), titre: "Rapports de la semaine", texte: "L'heure limite est passée. Ouvrez « Rapports reçus ».", onglet: "suivi" }); continue; }
+      if (rapportEnvoye(iso(plusJours(sam, -6)))) continue;
+      l.push({ quand: a(sam, 18), titre: "Rapport de la semaine", texte: "Remplissez-le et envoyez-le ce soir avant 22h00.", onglet: "semaine" });
+      l.push({ quand: a(sam, 21), titre: "Plus qu'une heure", texte: "Votre rapport doit partir avant 22h00.", onglet: "semaine" });
     }
   }
   if (reglages.role && p) { // chaque lundi matin, un point du rôle selon le document cadre

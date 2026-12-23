@@ -11,7 +11,7 @@ Le groupe des Hommes aide chaque frère à être un pilier de l’assemblée : u
 3. Prier pour les familles des frères du groupe.
 4. Préparer la rencontre du mois (date, lieu, sujet).
 
-## Mon rapport du dimanche matin (avant 7h30, au chef du DDSEF)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT GROUPE DES HOMMES — semaine du ... au ...

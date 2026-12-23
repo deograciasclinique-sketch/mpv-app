@@ -176,7 +176,7 @@ def build(md_dir):
         p = {"id": pid, "type": typ, "court": court, "chef": chef, "titre": title}
         if "Ma semaine type" in secs:
             p["semaine"] = [plain(re.sub(r"^\s*\d+\.\s*", "", l)) for l in secs["Ma semaine type"] if re.match(r"^\s*\d+\.", l)]
-        rap = next((k for k in secs if k.startswith("Mon rapport du dimanche")), None)
+        rap = next((k for k in secs if k.startswith("Mon rapport")), None)
         if rap:
             cb = code_blocks(secs[rap])
             p["rapportTitre"] = rap

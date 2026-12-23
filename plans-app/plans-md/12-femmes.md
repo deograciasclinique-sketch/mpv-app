@@ -11,7 +11,7 @@ Le groupe des Femmes fortifie chaque sœur dans sa foi, son foyer et l’éducat
 3. Annoncer le salut de l’âme à une amie, une voisine ou une cliente.
 4. Préparer la rencontre du mois (date, lieu, sujet).
 
-## Mon rapport du dimanche matin (avant 7h30, au chef du DDSEF)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT GROUPE DES FEMMES — semaine du ... au ...

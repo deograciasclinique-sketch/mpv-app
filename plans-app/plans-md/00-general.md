@@ -159,18 +159,18 @@ Le porte-parole de chaque département est nommé par le Pasteur principal avec 
 - Groupe WhatsApp de l'assemblée pour les annonces, le programme et les rappels.
 - Préparation de la convention nationale de septembre 2027 à Ouagadougou : liste des participants, transport, cotisations, à lancer dès mars.
 
-## Le rapport du dimanche matin
+## Le rapport de la semaine (samedi avant 22h00)
 
-Chaque dimanche matin, chaque chef de département rend compte en 5 lignes de sa semaine : le plan d’action devient ainsi un travail de chaque semaine, facile à suivre.
+Chaque samedi soir, chaque chef de département rend compte en 5 lignes de sa semaine : le plan d’action devient ainsi un travail de chaque semaine, facile à suivre.
 
-- **Quand** : chaque dimanche avant 8h00, avant le culte.
-- **Comment** : un message court dans le groupe WhatsApp des responsables, ou une fiche papier remise au secrétariat. Chaque département a son modèle dans son plan.
+- **Quand** : chaque samedi avant 22h00. La semaine du rapport va du dimanche au samedi, pour compter aussi le culte et la sortie du dimanche.
+- **Comment** : dans l’application Plans 2027 Bobo, avec le bouton « Envoyer mon rapport ». Le Pasteur principal le reçoit dans son espace « Rapports reçus ». Sans téléphone, une fiche papier est remise au secrétariat. Chaque département a son modèle dans son plan.
 - **Quoi** : ce qui a été fait parmi les tâches de la semaine, les chiffres, une difficulté, un besoin, ce qui est prévu la semaine suivante.
 - **Règle simple** : on envoie le rapport même si rien n’a été fait, en disant pourquoi. Personne n’est blâmé pour une semaine difficile : on cherche ensemble une solution.
-- **Après le culte** : 10 minutes de point entre le Pasteur principal et les chefs de département.
+- **Le dimanche après le culte** : 10 minutes de point entre le Pasteur principal et les chefs de département.
 - **Ensuite** : le secrétariat réunit les 8 rapports dans le rapport d’activités hebdomadaire de l’assemblée, envoyé au district et saisi dans l’application Life Word Mission, comme le prévoit le document cadre.
 
-Les quatre groupes d’action (Hommes, Femmes, Jeunes, Plus jeunes) ont aussi leur plan et leur rapport : chaque responsable envoie le sien au chef du DDSEF avant 7h30, qui le reprend dans son rapport.
+Les quatre groupes d’action (Hommes, Femmes, Jeunes, Plus jeunes) ont aussi leur plan et leur rapport : chaque responsable envoie le sien dans l’application, aussi le samedi avant 22h00, et en fait le point avec le chef du DDSEF.
 
 ## Calendrier 2027 et suivi
 

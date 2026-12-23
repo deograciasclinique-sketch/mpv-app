@@ -12,7 +12,7 @@ Le DAC conduit la louange de chaque culte et met les talents des membres au serv
 4. Inviter personnellement un ancien choriste ou musicien à revenir.
 5. Vérifier et ranger les instruments.
 
-## Mon rapport du dimanche matin (avant 8h00)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT ARTS ET CULTURE — semaine du ... au ...

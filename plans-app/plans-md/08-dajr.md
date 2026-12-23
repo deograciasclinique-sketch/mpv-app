@@ -11,7 +11,7 @@ Le DAJR veille à ce que l’assemblée soit en règle : dossiers officiels à j
 3. Avancer la rédaction du règlement intérieur avec le Pasteur principal.
 4. Relire tout contrat ou engagement avant sa signature.
 
-## Mon rapport du dimanche matin (avant 8h00)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT AFFAIRES JURIDIQUES — semaine du ... au ...

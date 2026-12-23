@@ -65,8 +65,8 @@ const ECRANS = [
     plus: `<ol class="ouv-etapes">${[["15", "mars"], ["20", "juin"], ["30", "sept."], ["40", "déc."]].map(([n, m]) => `<li><b>${n}</b><span>${m}</span></li>`).join("")}</ol>` },
   { fond: ROUGE, cls: "sombre", forme: dispersees, ensuite: [rassemblees, 500], titre: "Ramener et évangéliser",
     texte: "Deux priorités pour tous les départements : <b>ramener ceux qui sont partis</b> et <b>évangéliser les non-sauvés</b>." },
-  { fond: BLEU, cls: "sombre", forme: coche, titre: "Un rapport chaque dimanche",
-    texte: "Cochez vos tâches, notez vos chiffres, envoyez le rapport sur WhatsApp <b>avant 8h00</b> (7h30 pour les groupes d'action)." },
+  { fond: BLEU, cls: "sombre", forme: coche, titre: "Un rapport chaque samedi",
+    texte: "Cochez vos tâches, notez vos chiffres, envoyez votre rapport au Pasteur, ici dans l'application, <b>chaque samedi avant 22h00</b>." },
 ];
 
 // ---------- moteur ----------

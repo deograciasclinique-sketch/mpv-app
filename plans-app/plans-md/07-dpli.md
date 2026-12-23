@@ -12,7 +12,7 @@ Le DPLI garde les biens de l’église en bon état, prépare le matériel de ch
 4. Tenir prêt le kit mobile pour les séminaires bibliques à domicile.
 5. Noter dans le registre tout matériel prêté, sorti ou rentré.
 
-## Mon rapport du dimanche matin (avant 8h00)
+## Mon rapport de la semaine (samedi avant 22h00, dans l’application)
 
 ```text
 RAPPORT PATRIMOINE ET LOGISTIQUE — semaine du ... au ...
