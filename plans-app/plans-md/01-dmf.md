@@ -92,13 +92,16 @@ L’assemblée repart de 10 sauvés après des divisions : le DMF conduit à la 
 
 ## Budget prévisionnel
 
-| Poste | Montant (F CFA) |
+**Enveloppe : 30 % du reste à partager, soit 25 468 F pour un mois moyen.** Proposition à voter le 17 janvier 2027 ; les montants suivent les entrées réelles.
+
+| Poste | Montant pour l’année (F CFA) |
 | --- | --- |
-| Accueil et transport des prédicateurs des 12 séminaires | à fixer |
-| Cartes d’invitation et fiches d’évangélisation | à fixer |
-| 4 campagnes d’évangélisation | à fixer |
-| Supports de la formation classique | à fixer |
-| Total | à fixer |
+| 12 séminaires bibliques (environ 15 000 F chacun) | 180 000 |
+| 4 campagnes d’évangélisation (18 000 F chacune) | 72 000 |
+| Cartes d’invitation et fiches d’évangélisation | 24 000 |
+| Supports de la formation classique | 18 000 |
+| Gardé pour les séminaires plus chers | 11 616 |
+| **Total** | **305 616** |
 
 ## Suivi et rapport
 

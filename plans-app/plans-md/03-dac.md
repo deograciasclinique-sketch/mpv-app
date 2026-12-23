@@ -75,12 +75,14 @@ Le DAC crée l’ambiance de joie et de paix qui donne envie de revenir et d’e
 
 ## Budget prévisionnel
 
-| Poste | Montant (F CFA) |
+**Enveloppe : 3 % du reste à partager, soit 2 547 F pour un mois moyen.** Proposition à voter le 17 janvier 2027 ; les montants suivent les entrées réelles.
+
+| Poste | Montant pour l’année (F CFA) |
 | --- | --- |
-| Entretien et réparation des instruments | à fixer |
-| Cordes, câbles, petits accessoires | à fixer |
-| Animation des 4 campagnes et du concert de Noël | à fixer |
-| Total | à fixer |
+| Entretien et réparation des instruments | 14 000 |
+| Cordes, câbles, petits accessoires | 8 000 |
+| Animation des 4 campagnes et du concert de Noël | 8 564 |
+| **Total** | **30 564** |
 
 ## Suivi et rapport
 

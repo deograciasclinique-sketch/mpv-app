@@ -192,6 +192,8 @@ def build(md_dir):
         # texte complet du plan (sans la ligne de visa), en HTML
         body = "\n".join(l for l in md.splitlines()[1:] if not l.startswith("Visa du Pasteur"))
         p["html"] = markdown.markdown(body, extensions=["tables", "fenced_code"])
+        # un montant (« 25 468 F », « 30 % ») ne se coupe jamais en fin de ligne
+        p["html"] = re.sub(r"(?<=\d) (?=\d{3}\b|%|F\b)", "\u00a0", p["html"])
         plans.append(p)
     return plans
 

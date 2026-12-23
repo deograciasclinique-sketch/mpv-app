@@ -73,14 +73,16 @@ Le DPLI rend possibles le retour et l’évangélisation : une salle propre et a
 
 ## Budget prévisionnel
 
-| Poste | Montant (F CFA) |
+**Enveloppe : 20 % du reste à partager, soit 16 979 F pour un mois moyen.** Le transport vers la convention a sa propre enveloppe : 10 %, soit 8 489 F par mois. Proposition à voter le 17 janvier 2027 ; les montants suivent les entrées réelles.
+
+| Poste | Montant pour l’année (F CFA) |
 | --- | --- |
-| Entretien de la salle et de l’électricité | à fixer |
-| Entretien et réparation de la sonorisation | à fixer |
-| Produits de nettoyage | à fixer |
-| Investissements votés (matériel) | à fixer |
-| Transport vers la convention nationale | à fixer |
-| Total | à fixer |
+| Entretien de la salle et de l’électricité | 96 000 |
+| Entretien et réparation de la sonorisation | 36 000 |
+| Produits de nettoyage | 18 000 |
+| Investissements votés (matériel) | 53 748 |
+| **Total du département** | **203 748** |
+| Transport vers la convention nationale (janvier à août, enveloppe à part) | 67 912 |
 
 ## Suivi et rapport
 

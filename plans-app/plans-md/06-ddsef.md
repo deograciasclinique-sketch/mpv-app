@@ -78,14 +78,17 @@ Le DDSEF est l’église qui prend soin : c’est souvent par une visite dans l�
 
 ## Budget prévisionnel
 
-| Poste | Montant (F CFA) |
+**Enveloppe : 15 % du reste à partager, soit 12 734 F pour un mois moyen.** Proposition à voter le 17 janvier 2027 ; les montants suivent les entrées réelles.
+
+| Poste | Montant pour l’année (F CFA) |
 | --- | --- |
-| Activités des 4 groupes d’action | à fixer |
-| Aide sociale et entraide | à fixer |
-| Mise de départ du projet économique | à fixer |
-| Activités des jeunes pendant les vacances | à fixer |
-| Fête de Noël des enfants | à fixer |
-| Total | à fixer |
+| Visites aux frères et sœurs partis | 36 000 |
+| Aide sociale et entraide | 36 000 |
+| Activités des 4 groupes d’action | 24 000 |
+| Mise de départ du projet économique | 24 000 |
+| Activités des jeunes pendant les vacances | 14 000 |
+| Fête de Noël des enfants | 18 808 |
+| **Total** | **152 808** |
 
 ## Suivi et rapport
 

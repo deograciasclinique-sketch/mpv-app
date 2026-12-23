@@ -71,11 +71,13 @@ Le DAJR aide à régler les différends dans l’ordre et la paix, selon les Éc
 
 ## Budget prévisionnel
 
-| Poste | Montant (F CFA) |
+**Enveloppe : 2 % du reste à partager, soit 1 698 F pour un mois moyen.** Proposition à voter le 17 janvier 2027 ; les montants suivent les entrées réelles.
+
+| Poste | Montant pour l’année (F CFA) |
 | --- | --- |
-| Frais de dossiers et timbres | à fixer |
-| Copies, classeurs, archivage | à fixer |
-| Total | à fixer |
+| Frais de dossiers et timbres | 14 000 |
+| Copies, classeurs, archivage | 6 376 |
+| **Total** | **20 376** |
 
 ## Suivi et rapport
 
