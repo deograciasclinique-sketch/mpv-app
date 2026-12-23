@@ -85,9 +85,24 @@ export async function ouvrirAvecCode(code) {
 export function verrouiller() { delete loc.prv; delete loc.recu; garder(); }
 export const dernierRecu = () => loc.recu || null;
 // tout ce que les responsables ont envoyé : { quand, plans: { dmf: {nom, semaines, statuts, maj}, … } }
+// le responsable et son adjoint remplissent chacun de leur côté : on réunit leurs deux envois
+function reunir(chef, adj) {
+  if (!chef || !adj) { const x = chef || adj; return chef ? x : { ...x, nom: "", adjoint: x.nom }; }
+  const semaines = { ...adj.semaines };
+  for (const [k, c] of Object.entries(chef.semaines)) {
+    const a = semaines[k];
+    if (!a) { semaines[k] = c; continue; }
+    const chiffres = { ...a.chiffres };
+    Object.entries(c.chiffres).forEach(([n, v]) => { if (v !== "") chiffres[n] = v; });
+    const n = Math.max(a.taches.length, c.taches.length);
+    semaines[k] = { taches: Array.from({ length: n }, (_, i) => !!(a.taches[i] || c.taches[i])), chiffres,
+      diff: c.diff || a.diff, besoin: c.besoin || a.besoin, prochaine: c.prochaine || a.prochaine, envoye: c.envoye || a.envoye };
+  }
+  return { plan: chef.plan, nom: chef.nom, adjoint: chef.adjoint || adj.nom, semaines, statuts: { ...adj.statuts, ...chef.statuts }, perso: [...(chef.perso || []), ...(adj.perso || [])], maj: Math.max(chef.maj, adj.maj) };
+}
 export async function recevoir() {
   const privee = await crypto.subtle.importKey("jwk", loc.prv, EC, false, ["deriveKey"]);
-  const plans = {};
+  const envois = {};
   let page = "";
   do {
     const r = await api("/items", {}, "&pageSize=100" + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
@@ -96,12 +111,14 @@ export async function recevoir() {
     for (const d of j.documents || []) {
       try {
         const x = await dechiffrer(privee, d.fields.value.stringValue);
-        // plusieurs téléphones pour un même plan : on garde le plus récent
-        if (x && x.plan && (!plans[x.plan] || x.maj > plans[x.plan].maj)) plans[x.plan] = x;
+        // plusieurs téléphones pour un même rôle : on garde le plus récent
+        const role = x.role === "adjoint" ? "adjoint" : "chef", e = (envois[x.plan] = envois[x.plan] || {});
+        if (!e[role] || x.maj > e[role].maj) e[role] = x;
       } catch { /* envoi illisible : ignoré */ }
     }
     page = j.nextPageToken || "";
   } while (page);
+  const plans = Object.fromEntries(Object.entries(envois).map(([id, e]) => [id, reunir(e.chef, e.adjoint)]));
   loc.recu = { quand: Date.now(), plans }; garder();
   return loc.recu;
 }

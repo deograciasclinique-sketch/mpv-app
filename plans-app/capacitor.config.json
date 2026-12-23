@@ -7,7 +7,10 @@
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": false
   },
-  "server": { "androidScheme": "https", "cleartext": false },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 4000,
@@ -15,6 +18,10 @@
       "backgroundColor": "#1A3E8C",
       "showSpinner": false,
       "androidScaleType": "CENTER_INSIDE"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_plans",
+      "iconColor": "#1A3E8C"
     }
   }
 }

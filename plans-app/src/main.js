@@ -11,6 +11,7 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { ICONES } from "./icones.js";
 import { ouvrir, ouvertureActive } from "./ouverture.js";
 import * as Suivi from "./suivi.js";
+import * as Alertes from "./alertes.js";
 
 const PLANS = window.PLANS;
 const AppShare = registerPlugin("AppShare");
@@ -37,6 +38,26 @@ function charger() {
 function sauver() {
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
   Suivi.programmerEnvoi(paquet, majEnvoi);
+  replanifier();
+}
+// ---------- tâches personnelles et alertes ----------
+const persoDe = (id) => (etat.perso || {})[id] || [];
+const reglages = () => ({ taches: true, eglise: true, rapport: true, ...(etat.alertes || {}) });
+function alertesPrevues() {
+  const id = etat.monPlan;
+  if (!id) return [];
+  return Alertes.prevues({ plans: PLANS, id, perso: persoDe(id), reglages: reglages(), rapportEnvoye: (lundiIso) => !!etat.semaines[id]?.[lundiIso]?.envoye });
+}
+let attenteAlertes = 0, alertesOk = true;
+function replanifier() {
+  if (!NATIF) return;
+  clearTimeout(attenteAlertes);
+  attenteAlertes = setTimeout(() => Alertes.programmer(alertesPrevues()), 1500);
+}
+async function verifierAlertes() {
+  if (!NATIF) return;
+  const ok = await Alertes.autorisees();
+  if (ok !== alertesOk) { alertesOk = ok; if (!document.querySelector(".voile")) rendre(); }
 }
 // ce que le Pasteur reçoit : seulement si ce téléphone a rempli quelque chose dans son plan
 function paquet() {
@@ -47,8 +68,9 @@ function paquet() {
     if (Object.keys(sem).length < 16 && (s.taches.some(Boolean) || Object.values(s.chiffres).some((v) => v !== "") || s.diff || s.besoin || s.prochaine || s.envoye)) sem[k] = s;
   });
   const statuts = etat.statuts[id] || {};
-  if (!Object.keys(sem).length && !Object.keys(statuts).length) return null;
-  return { plan: id, nom: etat.nom || "", semaines: sem, statuts };
+  const adjoint = estAdjoint() ? null : adjointDe(id);
+  if (!Object.keys(sem).length && !Object.keys(statuts).length && !adjoint && !persoDe(id).length) return null;
+  return { plan: id, role: estAdjoint() ? "adjoint" : "chef", nom: etat.nom || "", adjoint: adjoint?.nom || "", semaines: sem, statuts, perso: persoDe(id).slice(-60) };
 }
 const quandCourt = (t) => { const d = new Date(t); return `${fr(d)} à ${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`; };
 function texteEnvoi() {
@@ -56,6 +78,9 @@ function texteEnvoi() {
   return e ? `Reçu par le Pasteur principal le ${quandCourt(e.quand)}.` : "Envoyé au Pasteur dès que vous remplissez et que vous avez une connexion.";
 }
 function majEnvoi() { const x = document.getElementById("envoi-pasteur"); if (x) x.textContent = texteEnvoi(); }
+// responsable ou adjoint : chacun remplit le plan sur son téléphone, le Pasteur voit les deux réunis
+const estAdjoint = () => etat.role === "adjoint" && etat.monPlan !== "general";
+const adjointDe = (id) => (etat.adjoints || {})[id] || null;
 const plan = (id) => PLANS.find((p) => p.id === id);
 const general = () => plan("general");
 
@@ -123,7 +148,7 @@ function rendre() {
   if (!p) return rendreChoix();
   const tabs = ongletsDe(p);
   if (!tabs.find((t) => t.id === onglet)) onglet = tabs[0].id;
-  const chef = p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
+  const chef = !lecture && estAdjoint() ? "Adjoint : " + etat.nom : p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
   app.innerHTML = `
     <header class="entete">
       ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">${ICONES.retour}</button>` : `<img class="logo" src="logo.png" alt="" />`}
@@ -199,18 +224,20 @@ function donneesSemaine(p) {
   etat.semaines[p.id][k] = etat.semaines[p.id][k] || { taches: [], chiffres: {}, diff: "", besoin: "", prochaine: "" };
   return etat.semaines[p.id][k];
 }
-function texteRapport(p, s, nomEnvoye) {
+function texteRapport(p, s, recu) {
   const l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const titre = (p.modele[0] || "RAPPORT").split("—")[0].trim();
   const resp = (p.modele[1] || "").split(":")[0].trim() || "Responsable";
-  const nom = p.type === "groupe" ? (nomEnvoye ?? etat.nom) || "..." : p.chef;
+  const moiAdjoint = !recu && estAdjoint();
+  const nom = p.type === "groupe" ? (recu ? recu.nom : moiAdjoint ? "" : etat.nom) || "..." : p.chef;
+  const adjoint = recu ? recu.adjoint : moiAdjoint ? etat.nom : adjointDe(p.id)?.nom;
   const n = p.semaine.length;
   const faites = [], non = [];
   for (let i = 0; i < n; i++) (s.taches[i] ? faites : non).push(i + 1);
   const ch = p.chiffres.map((c) => `${c} : ${s.chiffres[c] !== undefined && s.chiffres[c] !== "" ? s.chiffres[c] : "..."}`).join(" / ");
   return [
     `${titre} — semaine du ${fr(l)} au ${fr(d, true)}`,
-    `${resp} : ${nom}`,
+    `${resp} : ${nom}${adjoint ? ` / Adjoint : ${adjoint}` : ""}${moiAdjoint ? " (rempli par l'adjoint)" : ""}`,
     `1. Fait : ${faites.length ? "tâches " + faites.join(", ") : "aucune tâche"}${non.length ? " (pas fait : " + non.join(", ") + ")" : ""} — ${faites.length}/${n}`,
     `2. Chiffres : ${ch}`,
     `3. Difficulté : ${s.diff || "aucune"}`,
@@ -225,6 +252,7 @@ function vueSemaine(c, p) {
   const pct = Math.round((nb / p.semaine.length) * 100);
   c.innerHTML = `
     <p class="vu-pasteur">${ICONES.oeil}<span>Le Pasteur principal voit vos tâches, vos chiffres et vos actions. <b id="envoi-pasteur">${texteEnvoi()}</b></span></p>
+    ${estAdjoint() ? "" : `<button class="adjoint" data-act="adjoint">${ICONES.adjoint}<span>${adjointDe(p.id) ? `<b>Adjoint : ${esc(adjointDe(p.id).nom)}</b>Modifier ou inviter` : `<b>Choisir mon adjoint</b>Il vous aide et vous remplace en cas d'absence`}</span></button>`}
     <div class="carte">
       <div class="semaine-nav">
         <button data-act="sem-prec" aria-label="Semaine précédente">‹</button>
@@ -234,6 +262,7 @@ function vueSemaine(c, p) {
       <div class="barre"><div style="width:${pct}%"></div></div>
       <div class="petit" style="margin-top:6px">${nb} tâche${nb > 1 ? "s" : ""} faite${nb > 1 ? "s" : ""} sur ${p.semaine.length}</div>
     </div>
+    ${cartePerso(p)}
     <div class="carte"><h2>Ma semaine type</h2>
       ${p.semaine.map((t, i) => `
         <div class="tache ${s.taches[i] ? "faite" : ""}" data-tache="${i}">
@@ -256,6 +285,89 @@ function vueSemaine(c, p) {
       ${s.envoye ? `<div class="envoye">✓ Rapport envoyé le ${fr(new Date(s.envoye), true)}</div>` : ""}
       ${p.rapportNote ? `<p class="petit" style="margin-top:10px">${esc(p.rapportNote)}</p>` : ""}
     </div>`;
+}
+
+// ----- Mes tâches programmées -----
+const REPETE = { "": "Une seule fois", semaine: "Chaque semaine", mois: "Chaque mois" };
+const JOURS_LONGS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+function quandTache(t) {
+  const d = versDate(t.date), n = Math.round((d - aujourdhui()) / 864e5);
+  const jour = n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `${JOURS[d.getDay()]} ${fr(d)}`;
+  return `${jour}${t.heure ? " à " + t.heure.replace(":", "h") : ""}${t.repete === "semaine" ? ", chaque " + JOURS_LONGS[d.getDay()] : t.repete ? ", chaque mois" : ""}`;
+}
+const trierPerso = (l) => [...l].sort((x, y) => (x.fait ? 1 : 0) - (y.fait ? 1 : 0) || (x.date + (x.heure || "")).localeCompare(y.date + (y.heure || "")));
+function cartePerso(p) {
+  const l = trierPerso(persoDe(p.id));
+  const ouvertes = l.filter((t) => !t.fait), faites = l.filter((t) => t.fait).slice(-3);
+  const ligne = (t) => { const retard = !t.fait && versDate(t.date) < aujourdhui(); return `
+    <div class="tache perso ${t.fait ? "faite" : ""}">
+      <button class="case ${t.fait ? "coche" : ""}" data-perso-fait="${t.id}" aria-label="${t.fait ? "Remettre à faire" : "Marquer comme fait"} : ${esc(t.titre)}">${t.fait ? "✓" : ""}</button>
+      <button class="txt" data-perso="${t.id}">${esc(t.titre)}<span class="${retard ? "tard" : ""}">${retard ? "en retard, " : ""}${quandTache(t)}</span></button>
+    </div>`; };
+  return `
+    ${NATIF && !alertesOk ? `<button class="adjoint alerte" data-act="activer-alertes">${ICONES.cloche}<span><b>Activer les alertes</b>Pour être prévenu avant chaque tâche et chaque activité de l'église</span></button>` : ""}
+    <div class="carte"><h2>Mes tâches programmées</h2>
+      ${ouvertes.concat(faites).map(ligne).join("") || `<p class="intro">Ajoutez vos propres tâches avec une date et une heure. Le téléphone vous prévient avant.</p>`}
+      <button class="btn vert ajout" data-act="nouvelle-tache">${ICONES.plus} Ajouter une tâche</button>
+    </div>`;
+}
+function editerTache(id) {
+  const p = plan(etat.monPlan), t = persoDe(p.id).find((x) => x.id === id);
+  const v0 = t || { titre: "", date: iso(aujourdhui()), heure: "08:00", rappel: 1, repete: "" };
+  const opt = (o, val) => Object.entries(o).map(([k, lib]) => `<option value="${k}" ${String(val) === k ? "selected" : ""}>${lib}</option>`).join("");
+  const v = feuille(`<h2>${t ? "Modifier la tâche" : "Nouvelle tâche"}</h2>
+    <label class="champ" for="tt">Ce qu'il faut faire</label><input class="nombre" id="tt" value="${esc(v0.titre)}" autocomplete="off" />
+    <div class="grille2"><div><label class="champ" for="td">Date</label><input class="nombre" id="td" type="date" value="${v0.date}" /></div>
+      <div><label class="champ" for="th">Heure</label><input class="nombre" id="th" type="time" value="${v0.heure || ""}" /></div></div>
+    <div class="grille2"><div><label class="champ" for="tr">Me prévenir</label><select class="nombre" id="tr">${opt({ 0: "À l'heure", 1: "1 jour avant", 3: "3 jours avant", 7: "1 semaine avant" }, v0.rappel)}</select></div>
+      <div><label class="champ" for="tp">Répéter</label><select class="nombre" id="tp">${opt(REPETE, v0.repete)}</select></div></div>
+    <p class="porte-msg" role="status"></p>
+    ${p.type === "general" ? "" : `<p class="petit">Le Pasteur principal voit aussi ces tâches.</p>`}
+    <button class="btn vert" type="submit" value="ok">Enregistrer</button>
+    ${t ? `<button class="btn clair" type="submit" value="supprimer">Supprimer</button>` : `<button class="btn clair" type="button" data-x>Annuler</button>`}`, async (f, bouton) => {
+    etat.perso = etat.perso || {};
+    const liste = persoDe(p.id).filter((x) => x.id !== id);
+    if (bouton?.value !== "supprimer") {
+      const titre = f.querySelector("#tt").value.trim(), date = f.querySelector("#td").value;
+      if (!titre || !date) { f.querySelector(".porte-msg").textContent = titre ? "Choisissez une date." : "Écrivez ce qu'il faut faire."; return; }
+      liste.push({ id: id || Date.now().toString(36), titre, date, jour: versDate(date).getDate(), heure: f.querySelector("#th").value, rappel: Number(f.querySelector("#tr").value), repete: f.querySelector("#tp").value, fait: t?.fait || "" });
+    }
+    etat.perso[p.id] = liste; sauver(); f.remove(); rendre();
+    if (NATIF && bouton?.value !== "supprimer" && !(await Alertes.autorisees())) activerAlertes();
+  });
+  if (!t) v.querySelector("#tt").focus();
+}
+function cocherTache(id) {
+  const t = persoDe(etat.monPlan).find((x) => x.id === id);
+  if (!t) return;
+  if (t.repete) { t.date = Alertes.suivante(t); toast("Fait. Prochaine fois : " + quandTache(t).split(",")[0]); }
+  else t.fait = t.fait ? "" : iso(aujourdhui());
+  sauver(); const y = window.scrollY; rendre(); window.scrollTo(0, y);
+}
+async function activerAlertes() {
+  alertesOk = await Alertes.demander();
+  if (alertesOk) { toast("Alertes activées"); replanifier(); }
+  else toast("Autorisez les notifications de l'application dans les réglages du téléphone");
+  rendre();
+}
+function reglerAlertes() {
+  const r = reglages();
+  const cases = [["taches", "Mes tâches programmées"], ["eglise", "Activités de l'église et de mon plan (3 jours avant et la veille, à 18h)"], ["rapport", "Rapport du dimanche matin"]];
+  const prochaines = alertesPrevues().slice(0, 6);
+  const v = feuille(`<h2>Mes alertes</h2>
+    ${cases.map(([k, lib]) => `<label class="choix-alerte"><input type="checkbox" name="${k}" ${r[k] ? "checked" : ""} /><span>${lib}</span></label>`).join("")}
+    <h3>Prochaines alertes</h3>
+    ${prochaines.map((x) => `<div class="pa"><b>${quandCourt(x.quand)}</b><span>${esc(x.titre)}. ${esc(x.texte)}</span></div>`).join("") || `<p class="petit">Aucune alerte prévue.</p>`}
+    ${NATIF ? `<button class="btn clair" type="button" data-essai>Essayer : une alerte dans 10 secondes</button>` : `<p class="petit">Les alertes sonnent sur l'application Android, pas sur ordinateur.</p>`}
+    <button class="btn vert" type="submit">Enregistrer</button>`, (f) => {
+    etat.alertes = Object.fromEntries(cases.map(([k]) => [k, f.querySelector(`[name=${k}]`).checked]));
+    sauver(); f.remove(); toast("Alertes enregistrées");
+  });
+  v.querySelector("[data-essai]")?.addEventListener("click", async () => {
+    if (!(await Alertes.demander())) return toast("Autorisez les notifications dans les réglages du téléphone");
+    alertesOk = true; replanifier();
+    try { await Alertes.essayer(); toast("Fermez l'application et attendez 10 secondes"); } catch { toast("Alerte impossible sur ce téléphone"); }
+  });
 }
 
 // ----- Mes actions -----
@@ -315,7 +427,7 @@ function texteEvaluation(p) {
     const s = st[a.id];
     return `- ${a.quand} : ${a.action} → ${s?.s ? noms[s.s] + (s.d ? " le " + fr(versDate(s.d)) : "") : "pas encore fait"}`;
   });
-  return [`ÉVALUATION — ${p.court} — ${t === 1 ? "1er" : t + "e"} trimestre 2027`, `Responsable : ${p.type === "groupe" ? etat.nom || "..." : p.chef}`,
+  return [`ÉVALUATION — ${p.court} — ${t === 1 ? "1er" : t + "e"} trimestre 2027`, `Responsable : ${p.type === "groupe" ? (estAdjoint() ? "" : etat.nom) || "..." : p.chef}${estAdjoint() ? ` / rempli par l'adjoint : ${etat.nom}` : ""}`,
     `Taux de réalisation : ${r.faites}/${r.total} (${r.pct} %)`, "", ...lignes].join("\n");
 }
 
@@ -325,6 +437,7 @@ function vueCalendrier(c, p) {
   const evts = [];
   const vus = new Set();
   const ajouter = (src, a) => {
+    if (a.dates) return a.dates.forEach((j) => ajouter(src, { ...a, dates: null, recurrent: false, debut: j, fin: j }));
     if (!a.debut || a.recurrent) return;
     const k = a.debut + "|" + a.action.toLowerCase().replace(/[^a-zà-ÿ]/g, "").slice(0, 40);
     if (vus.has(k)) return; vus.add(k);
@@ -332,6 +445,7 @@ function vueCalendrier(c, p) {
   };
   (general().actions || []).forEach((a) => ajouter("Assemblée", a));
   if (p.id !== "general") (p.actions || []).forEach((a) => ajouter(p.court, a));
+  if (!lecture) persoDe(p.id).filter((x) => !x.fait).forEach((x) => { const d = versDate(x.date); if (d >= t) evts.push({ d, fin: d, a: { action: x.titre, quand: quandTache(x) }, src: "Ma tâche" }); });
   evts.sort((x, y) => x.d - y.d);
   const prochains = evts.slice(0, 25);
   const rec = [...(general().actions || []), ...(p.id !== "general" ? p.actions || [] : [])].filter((a) => a.recurrent);
@@ -357,6 +471,7 @@ function vueAssemblee(c) {
     <button class="plan-btn ${p.type}" data-lire="${p.id}"><span class="pastille">${p.type === "dep" ? "D" : "G"}</span>
     <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span></button>`).join("");
   c.innerHTML = `
+    ${lecture ? "" : cartePerso(g)}
     <div class="carte"><h2>2027 : on repart de 10 sauvés</h2>
       <p class="intro">Deux priorités pour toute l'année : <b>ramener ceux qui sont partis</b> et <b>évangéliser les non-sauvés</b>.</p>
       <p class="petit">Objectif proposé : 15 sauvés fidèles en mars, 20 en juin, 30 en septembre, 40 en décembre.</p>
@@ -365,6 +480,54 @@ function vueAssemblee(c) {
     <div class="carte"><h2>Le rapport du dimanche</h2>
       <p class="intro">Chaque chef envoie son rapport avant <b>8h00</b> dans le groupe WhatsApp des responsables. Les groupes d'action l'envoient au chef du DDSEF avant 7h30. Après le culte : 10 minutes de point avec le Pasteur principal.</p></div>
     <div class="choix"><h2>Départements</h2>${ligne("dep")}<h2>Groupes d'action</h2>${ligne("groupe")}</div>`;
+}
+
+// ----- Responsable ou adjoint -----
+function feuille(html, valider) {
+  const v = document.createElement("div");
+  v.className = "voile";
+  v.innerHTML = `<form class="feuille">${html}</form>`;
+  v.addEventListener("click", (e) => { if (e.target === v || e.target.closest("[data-x]")) v.remove(); });
+  v.addEventListener("submit", (e) => { e.preventDefault(); valider(v, e.submitter); });
+  document.body.appendChild(v);
+  return v;
+}
+function choisirRole(id) {
+  const p = plan(id);
+  const v = feuille(`<h2>${esc(p.court)}</h2>
+    <p class="intro">Quel est votre rôle dans ce plan ?</p>
+    <button class="btn vert" type="button" data-chef>Je suis le responsable</button>
+    <button class="btn clair" type="button" data-adj>Je suis l'adjoint</button>
+    <div class="moi" hidden><label class="champ" for="moi">Votre nom</label><input class="nombre" id="moi" value="${esc(etat.nom)}" autocomplete="name" />
+      <p class="porte-msg" role="status"></p><button class="btn vert" type="submit" value="adjoint">Continuer comme adjoint</button></div>`, (f) => {
+    const nom = f.querySelector("#moi").value.trim();
+    if (!nom) { f.querySelector(".porte-msg").textContent = "Écrivez votre nom."; return; }
+    etat.nom = nom; entrer(f, "adjoint");
+  });
+  const entrer = (f, role) => { etat.role = role; etat.monPlan = id; onglet = null; sauver(); f.remove(); rendre(); };
+  v.querySelector("[data-chef]").addEventListener("click", () => entrer(v, "chef"));
+  v.querySelector("[data-adj]").addEventListener("click", (e) => { v.querySelector(".moi").hidden = false; v.querySelector("[data-chef]").hidden = true; e.target.hidden = true; v.querySelector("#moi").focus(); });
+}
+function choisirAdjoint() {
+  const p = plan(etat.monPlan), a = adjointDe(p.id);
+  const v = feuille(`<h2>Mon adjoint</h2>
+    <p class="intro">Choisissez une personne de confiance de votre équipe. Son nom apparaîtra dans vos rapports et chez le Pasteur principal.</p>
+    <label class="champ" for="an">Nom et prénom</label><input class="nombre" id="an" value="${esc(a?.nom)}" autocomplete="off" />
+    <p class="porte-msg" role="status"></p>
+    <button class="btn vert" type="submit" value="inviter">Enregistrer et inviter sur WhatsApp</button>
+    <button class="btn clair" type="submit" value="garder">Enregistrer seulement</button>
+    ${a ? `<button class="btn clair" type="submit" value="retirer">Retirer cet adjoint</button>` : `<button class="btn clair" type="button" data-x>Annuler</button>`}`, (f, bouton) => {
+    etat.adjoints = etat.adjoints || {};
+    if (bouton?.value === "retirer") delete etat.adjoints[p.id];
+    else {
+      const nom = f.querySelector("#an").value.trim();
+      if (!nom) { f.querySelector(".porte-msg").textContent = "Écrivez le nom de votre adjoint."; return; }
+      etat.adjoints[p.id] = { nom };
+      if (bouton?.value === "inviter") partager(`Bonjour ${nom}, je t'ai choisi comme adjoint pour le plan 2027 « ${p.court} » de l'Église de Bobo-Dioulasso.\n\n1. Installe l'application : ${build ? `${LIEN_APK}/download/plans-bobo-v1.${build}/Plans-2027-Bobo.apk` : LIEN_APK}\n2. Choisis « ${p.court} ».\n3. Touche « Je suis l'adjoint » et écris ton nom.\n\nMerci de ton aide. Que Dieu te bénisse.`);
+    }
+    sauver(); f.remove(); rendre();
+  });
+  if (!a) v.querySelector("#an").focus();
 }
 
 // ----- Suivi : espace du Pasteur -----
@@ -400,6 +563,7 @@ function vueSuivi(c) {
     <button class="suivi-ligne" data-suivi="${i.p.id}">
       <span class="sl-ic ${i.p.type}">${ICONES[i.p.id]}</span>
       <span class="sl-txt"><b>${esc(i.p.court)}</b>
+        ${i.x?.adjoint ? `<span>Adjoint : ${esc(i.x.adjoint)}</span>` : ""}
         <span>${i.s ? `${i.faites}/${i.p.semaine.length} tâches · ${i.s.envoye ? "rapport envoyé" : "rapport pas encore envoyé"}` : i.x ? "rien cette semaine" : "rien reçu pour l'instant"}</span>
         ${i.alerte ? `<span class="sl-alerte">${i.s.besoin ? "Besoin : " + esc(i.s.besoin) : "Difficulté : " + esc(i.s.diff)}</span>` : ""}
         <span class="barre"><i style="width:${Math.round((i.faites / i.p.semaine.length) * 100)}%"></i></span></span>
@@ -427,15 +591,16 @@ function vueSuiviPlan(c, p, x) {
   c.innerHTML = `
     <button class="lien-retour" data-act="suivi-retour">${ICONES.retour} Tous les plans</button>
     <div class="carte"><h2>${esc(p.court)}</h2>
-      <p class="petit">${esc(p.type === "groupe" ? x?.nom || p.chef : p.chef)}${x ? " · dernier envoi le " + quandCourt(x.maj) : " · rien reçu pour l'instant"}</p>
+      <p class="petit">${esc(p.type === "groupe" ? x?.nom || p.chef : p.chef)}${x?.adjoint ? " · adjoint : " + esc(x.adjoint) : ""}${x ? " · dernier envoi le " + quandCourt(x.maj) : " · rien reçu pour l'instant"}</p>
       ${navSemaine(l, d)}
       ${s ? p.semaine.map((t, i) => `<div class="tache ${s.taches[i] ? "faite" : ""}"><div class="case ${s.taches[i] ? "coche" : ""}">${s.taches[i] ? "✓" : ""}</div><div class="txt"><span class="num">${i + 1}.</span>${esc(t)}</div></div>`).join("")
-        + `<h3>Rapport${s.envoye ? "" : " (pas encore envoyé)"}</h3><div class="apercu">${esc(texteRapport(p, s, x.nom))}</div>` : `<div class="vide">Rien n'est rempli pour cette semaine.</div>`}
+        + `<h3>Rapport${s.envoye ? "" : " (pas encore envoyé)"}</h3><div class="apercu">${esc(texteRapport(p, s, x))}</div>` : `<div class="vide">Rien n'est rempli pour cette semaine.</div>`}
     </div>
     <div class="carte"><h2>Actions de l'année</h2>
       ${p.actions.map((a) => { const e = st[a.id], b = etatDate(a, e); return `<div class="sa"><div><b>${esc(a.quand)}</b><span>${esc(a.action)}</span></div>
         <span class="badge ${e?.s ? "st-" + e.s : b ? b[0] : "conf"}">${e?.s ? noms[e.s] + (e.d ? " le " + fr(versDate(e.d)) : "") : b ? b[1] : "à venir"}</span></div>`; }).join("")}
     </div>
+    ${x?.perso?.length ? `<div class="carte"><h2>Tâches programmées par le responsable</h2>${trierPerso(x.perso).map((q) => `<div class="tache ${q.fait ? "faite" : ""}"><div class="case ${q.fait ? "coche" : ""}">${q.fait ? "✓" : ""}</div><div class="txt">${esc(q.titre)}<div class="petit">${quandTache(q)}</div></div></div>`).join("")}</div>` : ""}
     <button class="btn vert" data-lire="${p.id}">Lire le plan complet</button>`;
 }
 async function actualiserSuivi() {
@@ -521,6 +686,8 @@ function menu() {
   v.innerHTML = `<div class="feuille"><h2>Menu</h2>
     ${NATIF ? `<button class="item" data-m="maj">${ICONES.telecharger} Mettre à jour l'application${build ? " (version 1." + build + ")" : ""}</button>` : ""}
     <button class="item" data-m="changer">${ICONES.changer} Changer de plan</button>
+    ${plan(etat.monPlan) && etat.monPlan !== "general" && !estAdjoint() ? `<button class="item" data-m="adjoint">${ICONES.adjoint} Mon adjoint</button>` : ""}
+    ${plan(etat.monPlan) ? `<button class="item" data-m="alertes">${ICONES.cloche} Mes alertes</button>` : ""}
     <button class="item" data-m="nom">${ICONES.crayon} Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
     ${NATIF ? `<button class="item" data-m="apk">${ICONES.partager} Envoyer l'application à un responsable</button>` : ""}
     <button class="item" data-m="presentation">${ICONES.jouer} Revoir la présentation</button>
@@ -534,6 +701,8 @@ function menu() {
     if (!m) return;
     v.remove();
     if (m === "maj") return verifierMaj(true);
+    if (m === "adjoint") return choisirAdjoint();
+    if (m === "alertes") return reglerAlertes();
     if (m === "presentation") return lancerOuverture(false);
     if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
     if (m === "nom") { const n = prompt("Votre nom (il apparaît dans vos rapports) :", etat.nom || ""); if (n !== null) { etat.nom = n.trim(); sauver(); rendre(); } }
@@ -564,7 +733,8 @@ window.addEventListener("online", () => Suivi.programmerEnvoi(paquet, majEnvoi, 
 app.addEventListener("click", (e) => {
   const el = (sel) => e.target.closest(sel);
   let x;
-  if ((x = el("[data-choisir]"))) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); return rendre(); }
+  if ((x = el("[data-choisir]")) && x.dataset.choisir !== "general") return choisirRole(x.dataset.choisir);
+  if (x) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); return rendre(); }
   if ((x = el("[data-onglet]"))) { suiviPlan = null; onglet = x.dataset.onglet; return rendre(); }
   if ((x = el("[data-suivi]"))) { suiviPlan = x.dataset.suivi; return rendre(); }
   if ((x = el("[data-lire]"))) { lecture = x.dataset.lire; onglet = "plan"; return rendre(); }
@@ -589,6 +759,11 @@ app.addEventListener("click", (e) => {
   if (act === "suivi-actualiser") return actualiserSuivi();
   if (act === "suivi-fermer") { Suivi.verrouiller(); return rendre(); }
   if (act === "creer-code") return creerCodePasteur();
+  if (act === "adjoint") return choisirAdjoint();
+  if (act === "nouvelle-tache") return editerTache();
+  if (act === "activer-alertes") return activerAlertes();
+  if ((x = el("[data-perso-fait]"))) return cocherTache(x.dataset.persoFait);
+  if ((x = el("[data-perso]"))) return editerTache(x.dataset.perso);
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
   if (act === "sem-suiv") { semaineDecal++; return rendre(); }
   if (act === "envoyer" || act === "copier") {
@@ -657,5 +832,8 @@ if (!NATIF && "serviceWorker" in navigator && window.isSecureContext && location
 // contrôle automatique des mises à jour (au plus une fois toutes les 12 heures)
 if (NATIF) {
   AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
+  verifierAlertes(); replanifier();
+  App.addListener("resume", () => { verifierAlertes(); replanifier(); }).catch?.(() => {});
+  Alertes.auToucher((o) => { if (plan(etat.monPlan)) { document.querySelector(".voile")?.remove(); lecture = null; suiviPlan = null; onglet = o || null; rendre(); } });
   if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
 }

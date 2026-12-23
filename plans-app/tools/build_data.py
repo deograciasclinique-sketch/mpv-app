@@ -76,7 +76,7 @@ def tables(lines):
     return out
 
 
-def dates(text):
+def dates(text, toutes=False):
     """Première et dernière date (AAAA-MM-JJ) citées dans le texte d'une date prévue."""
     t = text.lower()
     t = re.sub(r"\b\d+(er|e)\s+(samedi|dimanche|lundi|week)", r"\2", t)  # « 2e dimanche », « 1er samedi »
@@ -104,9 +104,11 @@ def dates(text):
             found[-1][0] = v
     found = [f for f in found if 1 <= f[2] <= 31]
     if not found:
-        return None, None
+        return [] if toutes else (None, None)
     fmt = lambda f: "%04d-%02d-%02d" % tuple(f)
     found.sort()
+    if toutes:  # liste de dates séparées (« 27 juin, 26 sept., 19 déc. »), pas une période (« 4 – 10 janv. »)
+        return [fmt(f) for f in found] if len(found) > 1 and "–" not in text else []
     return fmt(found[0]), fmt(found[-1])
 
 
@@ -156,6 +158,8 @@ def actions_from(rows, general=False):
             "recurrent": rec,
             "aConfirmer": "date fixée par la coordination" in r[0],
         }
+        if "week-end" not in r[0] and (ds := dates(r[0], True)):
+            a["dates"] = ds
         if not general and len(head) >= 6:
             a["resp"] = r[2]
             a["indic"] = r[3]
