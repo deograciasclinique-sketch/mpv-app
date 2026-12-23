@@ -38,7 +38,7 @@ function charger() {
 }
 function sauver() {
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
-  Suivi.programmerEnvoi(paquet, majEnvoi);
+  Suivi.programmerEnvoi(paquets, majEnvoi);
   replanifier();
 }
 // ---------- tâches personnelles et alertes ----------
@@ -73,6 +73,13 @@ function paquet() {
   if (!Object.keys(sem).length && !Object.keys(statuts).length && !adjoint && !persoDe(id).length) return null;
   return { plan: id, role: estAdjoint() ? "adjoint" : "chef", nom: etat.nom || "", adjoint: adjoint?.nom || "", semaines: sem, statuts, perso: persoDe(id).slice(-60) };
 }
+// les plaintes partent à part : elles ne sont jamais dans les rapports ni dans les plans
+const confidences = () => etat.confidences || [];
+function paquetConfidences() {
+  if (!confidences().length && !Suivi.dernierEnvoi("c")) return null;
+  return { plan: "c", de: etat.monPlan, role: estAdjoint() ? "adjoint" : "chef", nom: etat.nom || "", liste: confidences().map(({ id, genre, lieu, texte, solution, date }) => ({ id, genre, lieu, texte, solution, date })) };
+}
+const paquets = () => [paquet(), etat.monPlan && etat.monPlan !== "general" ? paquetConfidences() : null];
 const quandCourt = (t) => { const d = new Date(t); return `${fr(d)} à ${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`; };
 function texteEnvoi() {
   const e = Suivi.dernierEnvoi(etat.monPlan);
@@ -148,7 +155,7 @@ function rendre() {
   const p = lecture ? plan(lecture) : plan(etat.monPlan);
   if (!p) return rendreChoix();
   const tabs = ongletsDe(p);
-  if (!tabs.find((t) => t.id === onglet)) onglet = tabs[0].id;
+  if (!tabs.find((t) => t.id === onglet) && !(onglet === "confier" && p.type !== "general" && !lecture)) onglet = tabs[0].id;
   const chef = !lecture && estAdjoint() ? "Adjoint : " + etat.nom : p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
   app.innerHTML = `
     <header class="entete">
@@ -160,7 +167,7 @@ function rendre() {
     <main id="contenu"></main>
     <nav class="onglets">${tabs.map((t) => `<button class="${t.id === onglet ? "actif" : ""}" data-onglet="${t.id}"><span class="ic">${t.ic}</span>${t.lib}</button>`).join("")}</nav>`;
   const c = document.getElementById("contenu");
-  ({ semaine: vueSemaine, actions: vueActions, calendrier: vueCalendrier, plan: vuePlan, assemblee: vueAssemblee, suivi: vueSuivi })[onglet](c, p);
+  ({ semaine: vueSemaine, actions: vueActions, calendrier: vueCalendrier, plan: vuePlan, assemblee: vueAssemblee, suivi: vueSuivi, confier: vueConfier })[onglet](c, p);
   window.scrollTo(0, 0);
 }
 
@@ -272,6 +279,7 @@ function vueSemaine(c, p) {
           <div class="txt"><span class="num">${i + 1}.</span>${esc(t)}</div>
         </div>`).join("")}
     </div>
+    <button class="adjoint" data-act="confier">${ICONES.confier}<span><b>Confier un problème au Pasteur</b>${resumeConfidences()}</span></button>
     <div class="carte"><h2>${esc(p.rapportTitre || "Mon rapport du dimanche")}</h2>
       <p class="petit">Remplissez les chiffres de la semaine, puis envoyez le rapport dimanche matin.</p>
       <div class="grille2">
@@ -548,6 +556,85 @@ function choisirAdjoint() {
   if (!a) v.querySelector("#an").focus();
 }
 
+// ----- Confier un problème : plaintes, mésententes et propositions -----
+const GENRES = { plainte: "Plainte", mesentente: "Mésentente", difficulte: "Difficulté dans ma fonction" };
+const ETATS = { nouveau: "À traiter", cours: "En cours", resolu: "Résolu" };
+const etatDe = (r) => (r?.statut && ETATS[r.statut] ? r.statut : "nouveau");
+function resumeConfidences() {
+  const l = confidences(), rep = etat.reponses || {}, nv = l.filter((x) => rep[x.id] && rep[x.id].quand > (etat.reponsesVues || 0)).length;
+  if (nv) return nv === 1 ? "Le Pasteur vous a répondu" : `${nv} nouvelles réponses du Pasteur`;
+  return l.length ? `${l.length} déposé${l.length > 1 ? "s" : ""}, lu par le Pasteur seul` : "Plainte, mésentente, et votre proposition pour la résoudre";
+}
+function vueConfier(c) {
+  const rep = etat.reponses || {}, ok = !!Suivi.dernierEnvoi("c");
+  c.innerHTML = `
+    <button class="lien-retour" data-act="confier-retour">${ICONES.retour} Ma semaine</button>
+    <div class="carte porte">${ICONES.confier}
+      <h2>Confier un problème</h2>
+      <p class="intro">Dites ce qui ne va pas dans l'Église ou dans votre fonction, et ce que vous proposez pour le résoudre.</p>
+      <p class="petit"><b>Seul le Pasteur principal peut le lire.</b> Ce n'est ni dans vos rapports, ni visible par ${estAdjoint() ? "votre responsable" : "votre adjoint"}. Votre nom est transmis au Pasteur.</p>
+      <button class="btn vert ajout" data-act="nouvelle-confidence">${ICONES.plus} Déposer un problème</button>
+      <p class="petit">Si le problème concerne le Pasteur lui-même, parlez-en au Coordonnateur de district. En cas de danger ou de violence, prévenez d'abord les secours ou la police.</p>
+    </div>
+    ${[...confidences()].reverse().map((x) => { const r = rep[x.id], e = etatDe(r); return `<div class="carte conf">
+      <div class="conf-haut"><b>${GENRES[x.genre]}</b><span class="badge et-${e}">${r ? ETATS[e] : ok ? "Envoyé" : "En attente d'envoi"}</span></div>
+      <p class="petit">${x.lieu === "fonction" ? "Dans ma fonction" : "Dans l'Église"}, le ${fr(versDate(x.date), true)}</p>
+      <p>${esc(x.texte)}</p>${x.solution ? `<h3>Ma proposition</h3><p>${esc(x.solution)}</p>` : ""}
+      ${r?.texte ? `<div class="reponse"><b>Réponse du Pasteur</b><p>${esc(r.texte)}</p></div>` : ""}
+      <button class="lien" data-conf="${x.id}">Modifier ou retirer</button></div>`; }).join("")}`;
+  if (Object.values(rep).some((r) => r.quand > (etat.reponsesVues || 0))) { etat.reponsesVues = Date.now(); sauver(); }
+}
+function deposer(id) {
+  const x = confidences().find((y) => y.id === id) || { genre: "plainte", lieu: "eglise", texte: "", solution: "" };
+  const radios = (nom, o, val) => `<div class="radios">${Object.entries(o).map(([k, lib]) => `<label><input type="radio" name="${nom}" value="${k}" ${k === val ? "checked" : ""} /><span>${lib}</span></label>`).join("")}</div>`;
+  const v = feuille(`<h2>${id ? "Modifier" : "Déposer un problème"}</h2>
+    ${radios("genre", GENRES, x.genre)}
+    ${radios("lieu", { eglise: "Dans l'Église", fonction: "Dans ma fonction" }, x.lieu)}
+    <label class="champ" for="ct">Ce que j'ai vu ou vécu</label><textarea id="ct" rows="4" placeholder="Les faits : quoi, quand, avec quelles conséquences">${esc(x.texte)}</textarea>
+    <label class="champ" for="cs">Ma proposition pour le résoudre</label><textarea id="cs" rows="3" placeholder="Ce qui pourrait ramener la paix ou régler le problème">${esc(x.solution)}</textarea>
+    <p class="porte-msg" role="status"></p>
+    <button class="btn vert" type="submit" value="ok">Confier au Pasteur</button>
+    ${id ? `<button class="btn clair" type="submit" value="retirer">Retirer</button>` : `<button class="btn clair" type="button" data-x>Annuler</button>`}`, (f, b) => {
+    const reste = confidences().filter((y) => y.id !== id);
+    if (b?.value !== "retirer") {
+      const texte = f.querySelector("#ct").value.trim();
+      if (!texte) { f.querySelector(".porte-msg").textContent = "Écrivez d'abord ce qui s'est passé."; return; }
+      reste.push({ id: id || Date.now().toString(36), genre: f.querySelector("[name=genre]:checked").value, lieu: f.querySelector("[name=lieu]:checked").value, texte, solution: f.querySelector("#cs").value.trim(), date: x.date || iso(aujourdhui()) });
+    }
+    etat.confidences = reste.sort((p, q) => p.id.localeCompare(q.id)); sauver(); f.remove(); rendre();
+    if (b?.value !== "retirer") toast("Confié au Pasteur");
+  });
+  if (!id) v.querySelector("#ct").focus();
+}
+async function chercherReponses() {
+  if (!confidences().length || Suivi.estPasteur()) return;
+  try {
+    const r = await Suivi.lireReponses();
+    if (!r || JSON.stringify(r) === JSON.stringify(etat.reponses || {})) return;
+    etat.reponses = r; sauver();
+    if ((onglet === "semaine" || onglet === "confier") && !document.querySelector(".voile")) { const y = window.scrollY; rendre(); window.scrollTo(0, y); }
+  } catch { /* hors connexion */ }
+}
+// côté Pasteur
+const confRecues = (recu) => (recu?.confidences || []).flatMap((c) => c.liste.map((x) => ({ c, x, r: (recu.reponses?.[c.appareil] || {})[x.id] })))
+  .sort((a, b) => ["nouveau", "cours", "resolu"].indexOf(etatDe(a.r)) - ["nouveau", "cours", "resolu"].indexOf(etatDe(b.r)) || b.x.date.localeCompare(a.x.date));
+function deQui(c) {
+  const p = plan(c.de); if (!p) return c.nom || "Responsable";
+  return `${c.role === "adjoint" ? (c.nom || "Adjoint") + ", adjoint" : p.type === "dep" ? p.chef : c.nom || p.chef} (${p.court})`;
+}
+function vuePlaintes(c, recu) {
+  const l = confRecues(recu);
+  c.innerHTML = `<button class="lien-retour" data-act="suivi-retour">${ICONES.retour} Tous les plans</button>
+    <p class="vu-pasteur">${ICONES.cadenas}<span>Vous seul pouvez lire cette page. Écoutez chaque partie avant de décider.</span></p>
+    ${l.map(({ c: q, x, r }) => { const e = etatDe(r); return `<form class="carte conf" data-rep="${q.appareil}|${x.id}">
+      <div class="conf-haut"><b>${GENRES[x.genre] || "Problème"}</b><span class="badge et-${e}">${ETATS[e]}</span></div>
+      <p class="petit">${esc(deQui(q))}, le ${fr(versDate(x.date), true)}. ${x.lieu === "fonction" ? "Dans sa fonction." : "Dans l'Église."}</p>
+      <p>${esc(x.texte)}</p>${x.solution ? `<h3>Sa proposition</h3><p>${esc(x.solution)}</p>` : ""}
+      <div class="radios">${Object.entries(ETATS).map(([k, lib]) => `<label><input type="radio" name="st" value="${k}" ${k === e ? "checked" : ""} /><span>${lib}</span></label>`).join("")}</div>
+      <label class="champ">Ma réponse<textarea name="rep" rows="2">${esc(r?.texte)}</textarea></label>
+      <p class="porte-msg" role="status"></p><button class="btn vert" type="submit">Enregistrer et répondre</button></form>`; }).join("") || `<div class="vide">Aucun problème déposé.</div>`}`;
+}
+
 // ----- Suivi : espace du Pasteur -----
 function vueSuivi(c) {
   if (!Suivi.possible()) { c.innerHTML = `<div class="vide">Ce téléphone est trop ancien pour l'espace du Pasteur.</div>`; return; }
@@ -567,6 +654,7 @@ function vueSuivi(c) {
     return;
   }
   const recu = Suivi.dernierRecu();
+  if (suiviPlan === "@plaintes") return vuePlaintes(c, recu);
   if (suiviPlan) return vueSuiviPlan(c, plan(suiviPlan), recu?.plans[suiviPlan]);
   const k = cleSemaine(), l = lundi(semaineDecal), d = new Date(l); d.setDate(d.getDate() + 6);
   const suivis = PLANS.filter((p) => p.type !== "general");
@@ -576,6 +664,7 @@ function vueSuivi(c) {
     const act = x ? p.actions.filter((a) => ["fait", "retard"].includes(x.statuts[a.id]?.s)).length : 0;
     return { p, x, s, faites, act, alerte: !!(s && (s.diff || s.besoin)) };
   });
+  const aTraiter = confRecues(recu).filter((q) => etatDe(q.r) === "nouveau").length;
   const actifs = infos.filter((i) => i.s).length, rapports = infos.filter((i) => i.s?.envoye).length;
   const ligne = (i) => `
     <button class="suivi-ligne" data-suivi="${i.p.id}">
@@ -593,6 +682,7 @@ function vueSuivi(c) {
       <button class="btn clair" data-act="suivi-actualiser">Actualiser</button>
       <p class="petit" id="suivi-etat" role="status">${suiviEtat || (recu ? "Reçu le " + quandCourt(recu.quand) : "")}</p>
     </div>
+    <button class="adjoint ${aTraiter ? "alerte" : ""}" data-suivi="@plaintes">${ICONES.confier}<span><b>Plaintes et mésententes</b>${aTraiter ? `${aTraiter} à traiter` : confRecues(recu).length ? "Rien de nouveau à traiter" : "Aucun problème déposé"}</span></button>
     <h3 class="rubrique">Départements</h3>${infos.filter((i) => i.p.type === "dep").map(ligne).join("")}
     <h3 class="rubrique">Groupes d'action</h3>${infos.filter((i) => i.p.type === "groupe").map(ligne).join("")}
     <button class="btn clair" data-act="suivi-fermer">Verrouiller cet espace sur ce téléphone</button>`;
@@ -708,6 +798,7 @@ function menu() {
     ${plan(etat.monPlan) && etat.monPlan !== "general" && !estAdjoint() ? `<button class="item" data-m="adjoint">${ICONES.adjoint} Mon adjoint</button>` : ""}
     ${plan(etat.monPlan) ? `<button class="item" data-m="alertes">${ICONES.cloche} Mes alertes</button>` : ""}
     ${plan(etat.monPlan) ? `<button class="item" data-m="role">${ICONES.role} ${etat.monPlan === "general" ? "Rôle du Pasteur principal" : "Mon rôle"}</button>` : ""}
+    ${plan(etat.monPlan) && etat.monPlan !== "general" ? `<button class="item" data-m="confier">${ICONES.confier} Confier un problème au Pasteur</button>` : ""}
     <button class="item" data-m="nom">${ICONES.crayon} Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
     ${NATIF ? `<button class="item" data-m="apk">${ICONES.partager} Envoyer l'application à un responsable</button>` : ""}
     <button class="item" data-m="presentation">${ICONES.jouer} Revoir la présentation</button>
@@ -722,13 +813,14 @@ function menu() {
     v.remove();
     if (m === "maj") return verifierMaj(true);
     if (m === "adjoint") return choisirAdjoint();
+    if (m === "confier") { lecture = null; onglet = "confier"; rendre(); return chercherReponses(); }
     if (m === "role") return voirRole(etat.monPlan);
     if (m === "alertes") return reglerAlertes();
     if (m === "presentation") return lancerOuverture(false);
     if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
     if (m === "nom") { const n = prompt("Votre nom (il apparaît dans vos rapports) :", etat.nom || ""); if (n !== null) { etat.nom = n.trim(); sauver(); rendre(); } }
     if (m === "apk") { try { await AppShare.shareApk({ text: "Application Plans 2027 de l'église de Bobo-Dioulasso : ouvrez le fichier puis Installer." }); } catch { partager("Plans 2027 Bobo : " + LIEN_APK); } }
-    if (m === "sauvegarde") partager("SAUVEGARDE-PLANS2027:" + btoa(unescape(encodeURIComponent(JSON.stringify(etat)))));
+    if (m === "sauvegarde") partager("SAUVEGARDE-PLANS2027:" + btoa(unescape(encodeURIComponent(JSON.stringify({ ...etat, confidences: undefined, reponses: undefined })))));
     if (m === "restaurer") {
       const t = prompt("Collez ici le texte de sauvegarde :");
       if (t) {
@@ -743,6 +835,15 @@ function menu() {
 // ---------- événements ----------
 function quitterLecture() { lecture = null; onglet = suiviPlan ? "suivi" : null; rendre(); }
 app.addEventListener("submit", async (e) => {
+  if (e.target.dataset.rep) {
+    e.preventDefault();
+    const f = e.target, [ap, id] = f.dataset.rep.split("|"), msg = f.querySelector(".porte-msg");
+    const conf = Suivi.dernierRecu().confidences.find((q) => q.appareil === ap);
+    msg.textContent = "Envoi en cours…";
+    try { await Suivi.repondre(conf, id, { statut: f.elements.st.value, texte: f.elements.rep.value.trim() }); toast("Réponse envoyée"); const y = window.scrollY; rendre(); window.scrollTo(0, y); }
+    catch { msg.textContent = "Pas de connexion : réessayez plus tard."; }
+    return;
+  }
   if (e.target.id !== "porte") return;
   e.preventDefault();
   const msg = document.getElementById("porte-msg"), code = document.getElementById("code").value;
@@ -750,7 +851,7 @@ app.addEventListener("submit", async (e) => {
   msg.textContent = "Ouverture en cours…";
   try { await Suivi.ouvrirAvecCode(code); rendre(); } catch (err) { msg.textContent = messageErreur(err); }
 });
-window.addEventListener("online", () => Suivi.programmerEnvoi(paquet, majEnvoi, 500));
+window.addEventListener("online", () => Suivi.programmerEnvoi(paquets, majEnvoi, 500));
 app.addEventListener("click", (e) => {
   const el = (sel) => e.target.closest(sel);
   let x;
@@ -781,6 +882,10 @@ app.addEventListener("click", (e) => {
   if (act === "suivi-fermer") { Suivi.verrouiller(); return rendre(); }
   if (act === "creer-code") return creerCodePasteur();
   if (act === "adjoint") return choisirAdjoint();
+  if (act === "confier") { onglet = "confier"; rendre(); return chercherReponses(); }
+  if (act === "confier-retour") { onglet = "semaine"; return rendre(); }
+  if (act === "nouvelle-confidence") return deposer();
+  if ((x = el("[data-conf]"))) return deposer(x.dataset.conf);
   if (act === "nouvelle-tache") return editerTache();
   if (act === "activer-alertes") return activerAlertes();
   if ((x = el("[data-perso-fait]"))) return cocherTache(x.dataset.persoFait);
@@ -844,7 +949,8 @@ function lancerOuverture(auLancement) {
 }
 
 rendre();
-Suivi.programmerEnvoi(paquet, majEnvoi, 3000);
+Suivi.programmerEnvoi(paquets, majEnvoi, 3000);
+setTimeout(chercherReponses, 3500);
 try { lancerOuverture(true); } catch { document.querySelector(".ouv")?.remove(); document.documentElement.classList.remove("ouv-fige"); barreEtat("#1A3E8C", true); }
 if (NATIF) SplashScreen.hide({ fadeOutDuration: 150 }).catch(() => {});
 // version PC / navigateur : installable comme une application, fonctionne sans connexion

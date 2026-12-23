@@ -82,6 +82,30 @@ export async function ouvrirAvecCode(code) {
   catch { throw new Error("CODE"); }
   loc.pub = f.pub; loc.prv = jwk; garder();
 }
+// ---------- confidences : plaintes et mésententes, lues par le Pasteur seul ----------
+// Chaque téléphone a aussi sa paire de clés : la réponse du Pasteur n'est lisible que par celui qui a écrit.
+export async function clePubliqueAppareil() {
+  if (!loc.moi) {
+    const p = await crypto.subtle.generateKey(EC, true, ["deriveKey"]);
+    loc.moi = { pub: b64(await crypto.subtle.exportKey("raw", p.publicKey)), prv: await crypto.subtle.exportKey("jwk", p.privateKey) }; garder();
+  }
+  return loc.moi.pub;
+}
+const monId = () => appareil();
+export async function lireReponses() {
+  if (!loc.moi) return null;
+  const r = await api("/reponses/" + monId());
+  if (r.status === 404) return {};
+  if (!r.ok) throw new Error("RESEAU");
+  const m = JSON.parse((await r.json()).fields.value.stringValue);
+  return dechiffrer(await crypto.subtle.importKey("jwk", loc.moi.prv, EC, false, ["deriveKey"]), m.a);
+}
+export async function repondre(conf, idPlainte, reponse) {
+  const toutes = { ...((loc.recu?.reponses || {})[conf.appareil] || {}), [idPlainte]: { ...reponse, quand: Date.now() } };
+  const r = await ecrire("/reponses/" + conf.appareil, JSON.stringify({ a: await chiffrer(conf.pub, toutes), p: await chiffrer(loc.pub, toutes) }));
+  if (!r.ok) throw new Error("RESEAU");
+  loc.recu.reponses = { ...(loc.recu.reponses || {}), [conf.appareil]: toutes }; garder();
+}
 export function verrouiller() { delete loc.prv; delete loc.recu; garder(); }
 export const dernierRecu = () => loc.recu || null;
 // tout ce que les responsables ont envoyé : { quand, plans: { dmf: {nom, semaines, statuts, maj}, … } }
@@ -102,24 +126,31 @@ function reunir(chef, adj) {
 }
 export async function recevoir() {
   const privee = await crypto.subtle.importKey("jwk", loc.prv, EC, false, ["deriveKey"]);
-  const envois = {};
-  let page = "";
-  do {
-    const r = await api("/items", {}, "&pageSize=100" + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
-    if (!r.ok) throw new Error("RESEAU");
-    const j = await r.json();
-    for (const d of j.documents || []) {
+  const envois = {}, confidences = [], reponses = {};
+  const lister = async (dossier) => {
+    const docs = []; let page = "";
+    do {
+      const r = await api(dossier, {}, "&pageSize=100" + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
+      if (!r.ok) throw new Error("RESEAU");
+      const j = await r.json();
+      docs.push(...(j.documents || [])); page = j.nextPageToken || "";
+    } while (page);
+    return docs;
+  };
+  for (const d of await lister("/items")) {
       try {
         const x = await dechiffrer(privee, d.fields.value.stringValue);
+        if (x?.plan === "c") { if (x.liste.length) confidences.push(x); continue; }
         // plusieurs téléphones pour un même rôle : on garde le plus récent
         const role = x.role === "adjoint" ? "adjoint" : "chef", e = (envois[x.plan] = envois[x.plan] || {});
         if (!e[role] || x.maj > e[role].maj) e[role] = x;
       } catch { /* envoi illisible : ignoré */ }
-    }
-    page = j.nextPageToken || "";
-  } while (page);
+  }
+  if (confidences.length) for (const d of await lister("/reponses")) {
+    try { reponses[d.name.split("/").pop()] = await dechiffrer(privee, JSON.parse(d.fields.value.stringValue).p); } catch { /* ignoré */ }
+  }
   const plans = Object.fromEntries(Object.entries(envois).map(([id, e]) => [id, reunir(e.chef, e.adjoint)]));
-  loc.recu = { quand: Date.now(), plans }; garder();
+  loc.recu = { quand: Date.now(), plans, confidences, reponses }; garder();
   return loc.recu;
 }
 
@@ -132,18 +163,20 @@ export function programmerEnvoi(lirePaquet, apres, delai = 4000) {
   attente = setTimeout(() => envoyer(lirePaquet, apres), delai);
 }
 async function envoyer(lirePaquet, apres) {
-  const p = lirePaquet();
-  if (!p || estPasteur()) return;
+  if (estPasteur()) return;
   if (enCours) return programmerEnvoi(lirePaquet, apres);
-  const empreinte = JSON.stringify(p);
-  if (dernierEnvoi(p.plan)?.contenu === empreinte) return;
   enCours = true;
   try {
+   for (const p of lirePaquet().filter(Boolean)) {
+    const empreinte = JSON.stringify(p);
+    if (dernierEnvoi(p.plan)?.contenu === empreinte) continue;
+    if (p.plan === "c") { p.pub = await clePubliqueAppareil(); p.appareil = appareil(); }
     if (!loc.pub) { const f = await lireCoffre(); if (!f) return; loc.pub = f.pub; garder(); }
     const r = await ecrire(`/items/${p.plan}_${appareil()}`, await chiffrer(loc.pub, { ...p, maj: Date.now() }));
     if (!r.ok) throw new Error("RESEAU");
     loc.envoye = { ...(loc.envoye || {}), [p.plan]: { quand: Date.now(), contenu: empreinte } }; garder();
-    apres?.();
+   }
+   apres?.();
   } catch { /* hors connexion : renvoyé à la prochaine modification, ouverture ou reconnexion */ }
   finally { enCours = false; }
 }
