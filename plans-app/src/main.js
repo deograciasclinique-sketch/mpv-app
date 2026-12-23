@@ -12,6 +12,7 @@ import { ICONES } from "./icones.js";
 import { ouvrir, ouvertureActive } from "./ouverture.js";
 import * as Suivi from "./suivi.js";
 import * as Alertes from "./alertes.js";
+import { ROLES, pointDeLaSemaine } from "./roles.js";
 
 const PLANS = window.PLANS;
 const AppShare = registerPlugin("AppShare");
@@ -42,7 +43,7 @@ function sauver() {
 }
 // ---------- tâches personnelles et alertes ----------
 const persoDe = (id) => (etat.perso || {})[id] || [];
-const reglages = () => ({ taches: true, eglise: true, rapport: true, ...(etat.alertes || {}) });
+const reglages = () => ({ taches: true, eglise: true, rapport: true, role: true, ...(etat.alertes || {}) });
 function alertesPrevues() {
   const id = etat.monPlan;
   if (!id) return [];
@@ -262,6 +263,7 @@ function vueSemaine(c, p) {
       <div class="barre"><div style="width:${pct}%"></div></div>
       <div class="petit" style="margin-top:6px">${nb} tâche${nb > 1 ? "s" : ""} faite${nb > 1 ? "s" : ""} sur ${p.semaine.length}</div>
     </div>
+    ${carteRole(p)}
     ${cartePerso(p)}
     <div class="carte"><h2>Ma semaine type</h2>
       ${p.semaine.map((t, i) => `
@@ -285,6 +287,22 @@ function vueSemaine(c, p) {
       ${s.envoye ? `<div class="envoye">✓ Rapport envoyé le ${fr(new Date(s.envoye), true)}</div>` : ""}
       ${p.rapportNote ? `<p class="petit" style="margin-top:10px">${esc(p.rapportNote)}</p>` : ""}
     </div>`;
+}
+
+// ----- Mon rôle selon le document cadre -----
+function carteRole(p) {
+  return `<button class="role" data-role="${p.id}">${ICONES.role}<span><small>${p.type === "general" ? "Rôle du Pasteur principal" : "Mon rôle"}, rappel de la semaine</small><b>${esc(pointDeLaSemaine(p.id, lundi(0)))}</b>Voir tout le rôle</span></button>`;
+}
+function voirRole(id) {
+  const p = plan(id), r = ROLES[id];
+  const liste = (l) => `<ol class="role-liste">${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+  feuille(`<h2>${esc(p.type === "dep" ? p.court : r.titre)}</h2>
+    <p class="role-but">${esc(r.resume)}</p>
+    ${liste(r.missions)}
+    ${r.commun ? `<h3>Comme tout porte-parole de département</h3>${liste(r.commun)}` : ""}
+    ${r.adjoint ? `<h3>Pasteur principal adjoint</h3>${liste(r.adjoint)}` : `<h3>Son adjoint</h3><p class="intro">Il l'assiste et le remplace en cas d'empêchement ou d'absence.</p>`}
+    <p class="petit">${esc(r.nomme)} ${p.type === "groupe" ? "Le détail ci-dessus et le rôle de l'adjoint sont proposés par l'assemblée." : "D'après le Document cadre de l'Église." + (r.adjoint ? "" : " L'adjoint de département est un choix de l'assemblée.")}</p>
+    <button class="btn vert" type="button" data-x>J'ai compris</button>`, () => {});
 }
 
 // ----- Mes tâches programmées -----
@@ -352,7 +370,7 @@ async function activerAlertes() {
 }
 function reglerAlertes() {
   const r = reglages();
-  const cases = [["taches", "Mes tâches programmées"], ["eglise", "Activités de l'église et de mon plan (3 jours avant et la veille, à 18h)"], ["rapport", "Rapport du dimanche matin"]];
+  const cases = [["taches", "Mes tâches programmées"], ["eglise", "Activités de l'église et de mon plan (3 jours avant et la veille, à 18h)"], ["rapport", "Rapport du dimanche matin"], ["role", "Rappel de mon rôle, chaque lundi à 7h"]].filter(([k]) => k !== "rapport" || etat.monPlan !== "general");
   const prochaines = alertesPrevues().slice(0, 6);
   const v = feuille(`<h2>Mes alertes</h2>
     ${cases.map(([k, lib]) => `<label class="choix-alerte"><input type="checkbox" name="${k}" ${r[k] ? "checked" : ""} /><span>${lib}</span></label>`).join("")}
@@ -471,7 +489,7 @@ function vueAssemblee(c) {
     <button class="plan-btn ${p.type}" data-lire="${p.id}"><span class="pastille">${p.type === "dep" ? "D" : "G"}</span>
     <span><b>${esc(p.court)}</b><span>${esc(p.chef)}</span></span></button>`).join("");
   c.innerHTML = `
-    ${lecture ? "" : cartePerso(g)}
+    ${lecture ? "" : carteRole(g) + cartePerso(g)}
     <div class="carte"><h2>2027 : on repart de 10 sauvés</h2>
       <p class="intro">Deux priorités pour toute l'année : <b>ramener ceux qui sont partis</b> et <b>évangéliser les non-sauvés</b>.</p>
       <p class="petit">Objectif proposé : 15 sauvés fidèles en mars, 20 en juin, 30 en septembre, 40 en décembre.</p>
@@ -504,7 +522,7 @@ function choisirRole(id) {
     if (!nom) { f.querySelector(".porte-msg").textContent = "Écrivez votre nom."; return; }
     etat.nom = nom; entrer(f, "adjoint");
   });
-  const entrer = (f, role) => { etat.role = role; etat.monPlan = id; onglet = null; sauver(); f.remove(); rendre(); };
+  const entrer = (f, role) => { etat.role = role; etat.monPlan = id; onglet = null; sauver(); f.remove(); rendre(); voirRole(id); };
   v.querySelector("[data-chef]").addEventListener("click", () => entrer(v, "chef"));
   v.querySelector("[data-adj]").addEventListener("click", (e) => { v.querySelector(".moi").hidden = false; v.querySelector("[data-chef]").hidden = true; e.target.hidden = true; v.querySelector("#moi").focus(); });
 }
@@ -601,7 +619,8 @@ function vueSuiviPlan(c, p, x) {
         <span class="badge ${e?.s ? "st-" + e.s : b ? b[0] : "conf"}">${e?.s ? noms[e.s] + (e.d ? " le " + fr(versDate(e.d)) : "") : b ? b[1] : "à venir"}</span></div>`; }).join("")}
     </div>
     ${x?.perso?.length ? `<div class="carte"><h2>Tâches programmées par le responsable</h2>${trierPerso(x.perso).map((q) => `<div class="tache ${q.fait ? "faite" : ""}"><div class="case ${q.fait ? "coche" : ""}">${q.fait ? "✓" : ""}</div><div class="txt">${esc(q.titre)}<div class="petit">${quandTache(q)}</div></div></div>`).join("")}</div>` : ""}
-    <button class="btn vert" data-lire="${p.id}">Lire le plan complet</button>`;
+    <button class="btn vert" data-lire="${p.id}">Lire le plan complet</button>
+    <button class="btn clair" data-role="${p.id}">Voir le rôle de ce responsable</button>`;
 }
 async function actualiserSuivi() {
   if (suiviEtat) return;
@@ -688,6 +707,7 @@ function menu() {
     <button class="item" data-m="changer">${ICONES.changer} Changer de plan</button>
     ${plan(etat.monPlan) && etat.monPlan !== "general" && !estAdjoint() ? `<button class="item" data-m="adjoint">${ICONES.adjoint} Mon adjoint</button>` : ""}
     ${plan(etat.monPlan) ? `<button class="item" data-m="alertes">${ICONES.cloche} Mes alertes</button>` : ""}
+    ${plan(etat.monPlan) ? `<button class="item" data-m="role">${ICONES.role} ${etat.monPlan === "general" ? "Rôle du Pasteur principal" : "Mon rôle"}</button>` : ""}
     <button class="item" data-m="nom">${ICONES.crayon} Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
     ${NATIF ? `<button class="item" data-m="apk">${ICONES.partager} Envoyer l'application à un responsable</button>` : ""}
     <button class="item" data-m="presentation">${ICONES.jouer} Revoir la présentation</button>
@@ -702,6 +722,7 @@ function menu() {
     v.remove();
     if (m === "maj") return verifierMaj(true);
     if (m === "adjoint") return choisirAdjoint();
+    if (m === "role") return voirRole(etat.monPlan);
     if (m === "alertes") return reglerAlertes();
     if (m === "presentation") return lancerOuverture(false);
     if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
@@ -734,7 +755,7 @@ app.addEventListener("click", (e) => {
   const el = (sel) => e.target.closest(sel);
   let x;
   if ((x = el("[data-choisir]")) && x.dataset.choisir !== "general") return choisirRole(x.dataset.choisir);
-  if (x) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); return rendre(); }
+  if (x) { etat.monPlan = x.dataset.choisir; onglet = null; sauver(); rendre(); return voirRole("general"); }
   if ((x = el("[data-onglet]"))) { suiviPlan = null; onglet = x.dataset.onglet; return rendre(); }
   if ((x = el("[data-suivi]"))) { suiviPlan = x.dataset.suivi; return rendre(); }
   if ((x = el("[data-lire]"))) { lecture = x.dataset.lire; onglet = "plan"; return rendre(); }
@@ -763,6 +784,7 @@ app.addEventListener("click", (e) => {
   if (act === "nouvelle-tache") return editerTache();
   if (act === "activer-alertes") return activerAlertes();
   if ((x = el("[data-perso-fait]"))) return cocherTache(x.dataset.persoFait);
+  if ((x = el("[data-role]"))) return voirRole(x.dataset.role);
   if ((x = el("[data-perso]"))) return editerTache(x.dataset.perso);
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
   if (act === "sem-suiv") { semaineDecal++; return rendre(); }
@@ -834,6 +856,6 @@ if (NATIF) {
   AppShare.getVersion().then((v) => { build = Number(v.build) || 0; }).catch(() => {});
   verifierAlertes(); replanifier();
   App.addListener("resume", () => { verifierAlertes(); replanifier(); }).catch?.(() => {});
-  Alertes.auToucher((o) => { if (plan(etat.monPlan)) { document.querySelector(".voile")?.remove(); lecture = null; suiviPlan = null; onglet = o || null; rendre(); } });
+  Alertes.auToucher((o) => { if (plan(etat.monPlan)) { document.querySelector(".voile")?.remove(); lecture = null; suiviPlan = null; onglet = o === "role" ? null : o || null; rendre(); if (o === "role") voirRole(etat.monPlan); } });
   if (!etat.dernierControle || Date.now() - etat.dernierControle > 12 * 3600e3) setTimeout(() => verifierMaj(false), 2500);
 }

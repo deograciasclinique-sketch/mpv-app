@@ -246,3 +246,11 @@ input[type=date].nombre, input[type=time].nombre { min-height: 48px; font-size: 
 .choix-alerte input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--vert); }
 .feuille h3 { font-size: 16px; color: var(--vert); margin: 18px 0 6px; }
 .pa { font-size: 14.5px; line-height: 1.35; padding: 7px 0; } .pa b { display: block; font-size: 13px; color: var(--vert); }
+
+/* ===== Rôle selon le document cadre ===== */
+.role { width: 100%; display: flex; align-items: flex-start; gap: 13px; text-align: left; border: 0; border-radius: 16px; background: var(--vert); color: rgba(255,255,255,.9); padding: 16px; margin-bottom: 14px; font-size: 13.5px; }
+.role svg { width: 28px; height: 28px; flex: none; color: #fff; }
+.role small { display: block; font-size: 13px; }
+.role b { display: block; font-size: 16px; line-height: 1.35; color: #fff; margin: 4px 0 8px; }
+.role-but { font-size: 16.5px; line-height: 1.4; font-weight: 600; margin: 0 0 6px; }
+.role-liste { padding-left: 22px; margin: 6px 0; font-size: 15.5px; line-height: 1.45; } .role-liste li { margin: 8px 0; } .role-liste li::marker { color: var(--or); font-weight: 700; }

@@ -32,11 +32,12 @@ import suivi from "lucide-static/icons/chart-no-axes-column.svg?raw";
 import adjoint from "lucide-static/icons/user-plus.svg?raw";
 import cloche from "lucide-static/icons/bell.svg?raw";
 import plus from "lucide-static/icons/plus.svg?raw";
+import role from "lucide-static/icons/badge-check.svg?raw";
 
 const net = (s) => s.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, " ").replace("<svg", '<svg aria-hidden="true"').trim();
 const brut = {
   general: church, dmf: bird, dc: megaphone, dac: music, df: wallet, dp: handshake, ddsef: houseHeart, dpli: wrench, dajr: scale,
   hommes: user, femmes: heart, jeunes: graduation, plusjeunes: baby,
-  liste, presse, calendrier, livre, telecharger, changer, crayon, partager, sauver, restaurer, fermer, jouer, menu, retour, oeil, cadenas, suivi, adjoint, cloche, plus,
+  liste, presse, calendrier, livre, telecharger, changer, crayon, partager, sauver, restaurer, fermer, jouer, menu, retour, oeil, cadenas, suivi, adjoint, cloche, plus, role,
 };
 export const ICONES = Object.fromEntries(Object.entries(brut).map(([k, v]) => [k, net(v)]));

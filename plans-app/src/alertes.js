@@ -1,6 +1,7 @@
 // Alertes sur le téléphone, avant chaque tâche et chaque activité de l'église.
 // Elles sont programmées sur l'appareil : elles sonnent même sans connexion et application fermée.
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { pointDeLaSemaine } from "./roles.js";
 
 const MAX = 200; // Android limite le nombre d'alarmes d'une application
 const ESSAI = 9999;
@@ -70,6 +71,13 @@ export function prevues({ plans, id, perso, reglages, rapportEnvoye, maintenant 
     for (let i = 0; i < 26; i++) {
       const dim = plusJours(d, i * 7);
       if (!rapportEnvoye(iso(plusJours(dim, -6)))) l.push({ quand: a(dim, groupe ? 6 : 7, groupe ? 30 : 0), titre: "Rapport du dimanche", texte: `Envoyez votre rapport avant ${groupe ? "7h30" : "8h00"}.`, onglet: "semaine" });
+    }
+  }
+  if (reglages.role && p) { // chaque lundi matin, un point du rôle selon le document cadre
+    const d = new Date(maintenant); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + ((8 - d.getDay()) % 7));
+    for (let i = 0; i < 26; i++) {
+      const lun = plusJours(d, i * 7);
+      l.push({ quand: a(lun, 7), titre: p.type === "general" ? "Votre rôle de Pasteur principal" : "Votre rôle dans l'assemblée", texte: pointDeLaSemaine(id, lun), onglet: "role" });
     }
   }
   return l.filter((x) => x.quand > maintenant).sort((x, y) => x.quand - y.quand).slice(0, MAX);
