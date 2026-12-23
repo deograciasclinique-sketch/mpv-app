@@ -10,7 +10,7 @@
   "server": { "androidScheme": "https", "cleartext": false },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1000,
+      "launchShowDuration": 4000,
       "launchAutoHide": true,
       "backgroundColor": "#1A3E8C",
       "showSpinner": false,

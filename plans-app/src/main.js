@@ -1,11 +1,15 @@
 // Plans 2027 — Église de Bobo-Dioulasso (Life Word Mission)
 // Application des plans d'action : semaine type, rapport du dimanche, actions datées, calendrier.
 // Toutes les données restent sur le téléphone (aucun compte, fonctionne sans connexion).
+import "@fontsource-variable/bricolage-grotesque";
 import "./style.css";
 import "./data.js";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
-import { StatusBar } from "@capacitor/status-bar";
+import { StatusBar, Style } from "@capacitor/status-bar";
+import { SplashScreen } from "@capacitor/splash-screen";
+import { ICONES } from "./icones.js";
+import { ouvrir, ouvertureActive } from "./ouverture.js";
 
 const PLANS = window.PLANS;
 const AppShare = registerPlugin("AppShare");
@@ -98,9 +102,9 @@ function rendre() {
   const chef = p.type === "groupe" && etat.nom && !lecture ? etat.nom : p.chef;
   app.innerHTML = `
     <header class="entete">
-      ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">←</button>` : `<img class="logo" src="logo.png" alt="" />`}
+      ${lecture ? `<button class="btn-icone" data-act="retour" aria-label="Retour">${ICONES.retour}</button>` : `<img class="logo" src="logo.png" alt="" />`}
       <div class="titres"><h1>${esc(p.court)}</h1><p>${esc(chef)}${lecture ? " · lecture" : ""}</p></div>
-      <button class="btn-icone" data-act="menu" aria-label="Menu">☰</button>
+      <button class="btn-icone" data-act="menu" aria-label="Menu">${ICONES.menu}</button>
     </header>
     ${maj ? `<div class="maj"><div><b>Nouvelle version disponible</b><span>Version 1.${maj.n} · vos données sont conservées</span></div><button data-act="maj">Mettre à jour</button></div>` : ""}
     <main id="contenu"></main>
@@ -112,57 +116,54 @@ function rendre() {
 
 function ongletsDe(p) {
   const t = [];
-  if (p.type === "general") t.push({ id: "assemblee", ic: "⛪", lib: "Assemblée" });
-  else t.push({ id: "semaine", ic: "📝", lib: "Ma semaine" });
-  t.push({ id: "actions", ic: "📋", lib: p.type === "general" ? "Dates clés" : "Mes actions" });
-  t.push({ id: "calendrier", ic: "📅", lib: "Calendrier" });
-  t.push({ id: "plan", ic: "📖", lib: "Mon plan" });
+  if (p.type === "general") t.push({ id: "assemblee", ic: ICONES.general, lib: "Assemblée" });
+  else t.push({ id: "semaine", ic: ICONES.liste, lib: "Ma semaine" });
+  t.push({ id: "actions", ic: ICONES.presse, lib: p.type === "general" ? "Dates clés" : "Mes actions" });
+  t.push({ id: "calendrier", ic: ICONES.calendrier, lib: "Calendrier" });
+  t.push({ id: "plan", ic: ICONES.livre, lib: "Mon plan" });
   return t;
 }
 
-const ICONES = { general: "⛪", dmf: "🕊️", dc: "📣", dac: "🎵", df: "💰", dp: "🤝", ddsef: "🏡", dpli: "🛠️", dajr: "⚖️", hommes: "👨", femmes: "👩", jeunes: "🎓", plusjeunes: "🧒" };
-function joursAvant2027() {
-  const d = Math.ceil((new Date(2027, 0, 1) - aujourdhui()) / 864e5);
-  return d > 0 ? d : 0;
+function prochaineDate() {
+  const t = aujourdhui();
+  return (general().actions || []).filter((a) => a.debut && !a.recurrent && versDate(a.fin || a.debut) >= t).sort((x, y) => x.debut.localeCompare(y.debut))[0];
 }
 function rendreChoix() {
   const tuile = (p) => `
     <button class="tuile ${p.type}" data-choisir="${p.id}">
-      <span class="tic">${ICONES[p.id] || "📌"}</span>
+      <span class="tic">${ICONES[p.id]}</span>
       <b>${esc(p.court.replace("Groupe des ", ""))}</b>
       <span class="chef">${esc(p.chef)}</span>
     </button>`;
   const g = general();
-  const j = joursAvant2027();
+  const d = prochaineDate();
+  const j = d ? Math.round((versDate(d.debut) - aujourdhui()) / 864e5) : 0;
+  // les graines du thème (« fécond et multiplié »), en spirale dans le coin de l'en-tête
+  const graines = Array.from({ length: 90 }, (_, i) => {
+    const a = i * 2.39996, r = 10.4 * Math.sqrt(i + 0.6);
+    return `<circle cx="${(100 + Math.cos(a) * r).toFixed(1)}" cy="${(100 + Math.sin(a) * r).toFixed(1)}" r="3.6"${i < 10 ? ' fill="#FF6B6B"' : ""}/>`;
+  }).join("");
   app.innerHTML = `
     <section class="hero">
-      <div class="hero-haut">
-        <img class="hero-logo" src="logo.png" alt="Life Word Mission" />
-        <div>
-          <div class="hero-eglise">Life Word Mission</div>
-          <div class="hero-lieu">Église de Bobo-Dioulasso</div>
-        </div>
-      </div>
-      <h1>Plans d'action <span>2027</span></h1>
-      <p class="hero-theme">« Un peuple fécond et multiplié »<small>Exode 1.7</small></p>
-      <div class="hero-stats">
-        <div><b>13</b><span>plans</span></div>
-        <div><b>${PLANS.reduce((n, p) => n + (p.type !== "general" ? (p.actions || []).length : 0), 0)}</b><span>actions datées</span></div>
-        <div><b>${j || "2027"}</b><span>${j ? "jours avant 2027" : "c'est parti"}</span></div>
-      </div>
+      <svg class="hero-graines" viewBox="0 0 200 200" aria-hidden="true">${graines}</svg>
+      <div class="hero-haut"><span class="rond"><img src="logo.png" alt="" /></span><span>Life Word Mission<br />Église de Bobo-Dioulasso</span></div>
+      <h1>Plans d'action 2027</h1>
+      <p class="hero-theme">« Un peuple fécond et multiplié », Exode 1.7</p>
     </section>
     <main class="accueil">
-      <p class="accueil-q">Quel plan suivez-vous ?</p>
+      ${d ? `<div class="prochaine"><div class="pd"><b>${versDate(d.debut).getDate()}</b><span>${MOIS[versDate(d.debut).getMonth()]}</span></div>
+        <div><b>${esc(d.action)}</b><span>${d.aConfirmer ? "date à confirmer" : j > 1 ? `dans ${j} jours` : j === 1 ? "demain" : j === 0 ? "aujourd'hui" : "en cours"}</span></div></div>` : ""}
+      <h2 class="accueil-q">Quel plan suivez-vous ?</h2>
       <button class="tuile-large" data-choisir="general">
         <span class="tic">${ICONES.general}</span>
         <span class="tl-txt"><b>${esc(g.court)}</b><span>${esc(g.chef)}</span></span>
-        <span class="fleche">›</span>
       </button>
-      <h2 class="rubrique">Départements</h2>
+      <h3 class="rubrique">Départements</h3>
       <div class="tuiles">${PLANS.filter((p) => p.type === "dep").map(tuile).join("")}</div>
-      <h2 class="rubrique">Groupes d'action</h2>
+      <h3 class="rubrique">Groupes d'action</h3>
       <div class="tuiles">${PLANS.filter((p) => p.type === "groupe").map(tuile).join("")}</div>
-      <p class="pied">Vos données restent sur cet appareil · fonctionne sans connexion</p>
+      <button class="revoir" data-act="presentation">${ICONES.jouer} Revoir la présentation</button>
+      <p class="pied">Vos données restent sur cet appareil. L'application fonctionne sans connexion.</p>
     </main>`;
 }
 
@@ -388,13 +389,14 @@ function menu() {
   const v = document.createElement("div");
   v.className = "voile";
   v.innerHTML = `<div class="feuille"><h2>Menu</h2>
-    ${NATIF ? `<button class="item" data-m="maj">⬇️ Mettre à jour l'application${build ? " (version 1." + build + ")" : ""}</button>` : ""}
-    <button class="item" data-m="changer">🔄 Changer de plan</button>
-    <button class="item" data-m="nom">✏️ Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
-    ${NATIF ? `<button class="item" data-m="apk">📲 Envoyer l'application à un responsable</button>` : ""}
-    <button class="item" data-m="sauvegarde">💾 Sauvegarder mes données</button>
-    <button class="item" data-m="restaurer">♻️ Restaurer une sauvegarde</button>
-    <button class="item" data-m="fermer">Fermer</button>
+    ${NATIF ? `<button class="item" data-m="maj">${ICONES.telecharger} Mettre à jour l'application${build ? " (version 1." + build + ")" : ""}</button>` : ""}
+    <button class="item" data-m="changer">${ICONES.changer} Changer de plan</button>
+    <button class="item" data-m="nom">${ICONES.crayon} Mon nom ${etat.nom ? "(" + esc(etat.nom) + ")" : ""}</button>
+    ${NATIF ? `<button class="item" data-m="apk">${ICONES.partager} Envoyer l'application à un responsable</button>` : ""}
+    <button class="item" data-m="presentation">${ICONES.jouer} Revoir la présentation</button>
+    <button class="item" data-m="sauvegarde">${ICONES.sauver} Sauvegarder mes données</button>
+    <button class="item" data-m="restaurer">${ICONES.restaurer} Restaurer une sauvegarde</button>
+    <button class="item" data-m="fermer">${ICONES.fermer} Fermer</button>
     <p class="petit">Vos données restent sur ce téléphone. Plans 2027 · Église de Bobo-Dioulasso · Life Word Mission</p></div>`;
   v.addEventListener("click", async (e) => {
     const m = e.target.closest("[data-m]")?.dataset.m;
@@ -402,6 +404,7 @@ function menu() {
     if (!m) return;
     v.remove();
     if (m === "maj") return verifierMaj(true);
+    if (m === "presentation") return lancerOuverture(false);
     if (m === "changer") { etat.monPlan = null; lecture = null; sauver(); rendre(); }
     if (m === "nom") { const n = prompt("Votre nom (il apparaît dans vos rapports) :", etat.nom || ""); if (n !== null) { etat.nom = n.trim(); sauver(); rendre(); } }
     if (m === "apk") { try { await AppShare.shareApk({ text: "Application Plans 2027 de l'église de Bobo-Dioulasso : ouvrez le fichier puis Installer." }); } catch { partager("Plans 2027 Bobo : " + LIEN_APK); } }
@@ -438,6 +441,7 @@ app.addEventListener("click", (e) => {
   }
   const act = el("[data-act]")?.dataset.act;
   if (act === "menu") return menu();
+  if (act === "presentation") return lancerOuverture(false);
   if (act === "maj") return installerMaj();
   if (act === "retour") { lecture = null; onglet = null; return rendre(); }
   if (act === "sem-prec") { semaineDecal--; return rendre(); }
@@ -469,6 +473,7 @@ app.addEventListener("input", (e) => {
 // Bouton retour d'Android
 if (NATIF) {
   App.addListener("backButton", () => {
+    if (ouvertureActive()) return ouvertureActive().retour();
     const v = document.querySelector(".voile");
     if (v) return v.remove();
     if (lecture) { lecture = null; onglet = null; return rendre(); }
@@ -476,10 +481,28 @@ if (NATIF) {
     if (p && onglet !== ongletsDe(p)[0].id) { onglet = null; return rendre(); }
     App.exitApp();
   });
-  StatusBar.setBackgroundColor({ color: "#1A3E8C" }).catch(() => {});
+}
+
+// ---------- ouverture ----------
+// Animation du logo à chaque lancement ; présentation la première fois, puis depuis le menu.
+const PRESENTATION = 1; // à augmenter pour montrer une nouvelle présentation à tous
+function barreEtat(couleur, sombre) {
+  if (!NATIF) return;
+  StatusBar.setBackgroundColor({ color: couleur }).catch(() => {});
+  StatusBar.setStyle({ style: sombre ? Style.Dark : Style.Light }).catch(() => {});
+}
+function lancerOuverture(auLancement) {
+  const presentation = !auLancement || etat.presentationVue !== PRESENTATION;
+  ouvrir({
+    presentation, intro: auLancement, barre: barreEtat,
+    boutonFin: plan(etat.monPlan) ? "Ouvrir mon plan" : "Choisir mon plan",
+    fin: (vue) => { if (vue) { etat.presentationVue = PRESENTATION; sauver(); } },
+  });
 }
 
 rendre();
+try { lancerOuverture(true); } catch { document.querySelector(".ouv")?.remove(); document.documentElement.classList.remove("ouv-fige"); barreEtat("#1A3E8C", true); }
+if (NATIF) SplashScreen.hide({ fadeOutDuration: 150 }).catch(() => {});
 // version PC / navigateur : installable comme une application, fonctionne sans connexion
 if (!NATIF && "serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});

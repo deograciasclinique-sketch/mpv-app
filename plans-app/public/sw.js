@@ -1,5 +1,5 @@
 // Plans 2027 Bobo : fonctionne sans connexion et se met à jour tout seul.
-const CACHE = "plans2027-v1";
+const CACHE = "plans2027-v2";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./logo.png"])));

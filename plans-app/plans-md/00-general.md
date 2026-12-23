@@ -182,8 +182,8 @@ Le plan est revu par le comité directeur à la fin de chaque trimestre (mars, j
 | --- | --- | --- |
 | Janvier | Un peuple fécond et multiplié (Exode 1.7) | Semaine de prière, nomination des responsables, formation à l'évangélisation, vote du budget |
 | Février | Le salut et la nouvelle naissance | Première formation classique des nouveaux sauvés |
-| Mars | Chaque sauvé, un témoin | Dimanche des retrouvailles, Pâques, campagne d'évangélisation du 1er trimestre, baptême |
-| Avril | La prière qui fait avancer l'Église | Lancement de la préparation de la convention |
+| Mars | Chaque sauvé, un témoin | Dimanche des retrouvailles, Pâques, campagne d'évangélisation du 1er trimestre, baptême, lancement de la préparation de la convention |
+| Avril | La prière qui fait avancer l'Église | Préparation de la convention : liste des participants, transport |
 | Mai | Le Saint-Esprit et la puissance pour témoigner | Pentecôte |
 | Juin | Le disciple qui porte du fruit (Jean 15) | Campagne du 2e trimestre, baptême |
 | Juillet | La famille chrétienne | Activités des jeunes pendant les vacances |
@@ -233,106 +233,10 @@ Le plan est revu par le comité directeur à la fin de chaque trimestre (mars, j
 
 Ces chiffres sont saisis dans l'application Life Word Mission, pour que la coordination nationale les voie aussi.
 
-## Plans d'action des départements (à remplir)
+## Plans d'action des départements
 
-Le porte-parole de chaque département remplit son tableau avant le 31 janvier 2027 et le soumet au comité directeur, puis le saisit dans l'application Life Word Mission (« Plan de mon département »). Une ligne par activité ; ajoutez des lignes si besoin.
+Chaque chef de département complète son plan (onglets « Plans des départements »), budget compris, et le remet au plus tard le 10 janvier 2027. Le comité directeur vote le budget le 17 janvier, puis chaque plan est saisi dans l'application Life Word Mission (« Plan de mon département »).
 
 - **Axes** (comme dans l'application) : Évangélisation et mission, Formation des prédicateurs, Séminaires et conventions, Implantation de cellules, Prière et intercession, Communication et médias, Finances et collecte, Patrimoine (terrains, lieux de culte, matériel), Social et famille, Jeunesse, Femmes, Hommes, Enfants (plus jeunes), Culture et loisirs, Administration.
 - **Sources de financement** : caisse assemblée, caisse coordination, dons volontaires, part Convention, contribution des participants, partenaires, autre.
 - **Statut** : Prévue, En cours, Réalisée, Reportée, Annulée.
-
-### Mission et Formation (DMF)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Communication (DC)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Arts et Culture (DAC)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Finances (DF)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Protocole (DP)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Développement Socioéconomique et Famille (DDSEF)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Patrimoine, Logistique et Investissements (DPLI)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-
-### Affaires Juridiques et Règlementation (DAJR)
-
-Porte-parole :
-
-| Trimestre / date | Activité | Axe | Objectif | Indicateur et cible | Responsable | Budget (F CFA) | Source de financement | Statut |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
